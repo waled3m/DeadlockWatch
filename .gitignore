@@ -1,0 +1,4 @@
+build/
+pc_sim
+pc_sim_tsan
+*.log
