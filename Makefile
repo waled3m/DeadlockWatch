@@ -3,6 +3,9 @@
 # make run    : ödevdeki örnek yapılandırmayla çalıştırır (20 sn);
 #               loglar ornek.log dosyasına, sonuç ekrana yazılır
 # make kilitlenme : bilerek kilitlenen örneği çalıştırır (5 sn)
+# make deney1  : ödevdeki 1. deneyi çalıştırır (60 sn); deney2 ... deney5 de
+#               aynı biçimdedir, loglar deney1.log gibi dosyalara yazılır
+# make deneyler : beş deneyi sırayla çalıştırır (yaklaşık 5 dakika)
 # make tsan   : örneği yarış durumu (race condition) denetimiyle çalıştırır
 # make clean  : derleme çıktılarını siler
 
@@ -38,9 +41,20 @@ run: pc_sim
 kilitlenme: pc_sim
 	./pc_sim configs/kilitlenme.txt kilitlenme.log
 
+# Deneyler aynı anda değil sırayla çalışır; yoksa birbirinin ölçümünü bozarlar.
+deney1 deney2 deney3 deney4 deney5: pc_sim
+	./pc_sim configs/$@.txt $@.log
+
+deneyler: pc_sim
+	@for i in 1 2 3 4 5; do \
+		echo "##### DENEY $$i #####"; \
+		./pc_sim configs/deney$$i.txt deney$$i.log || exit 1; \
+		echo; \
+	done
+
 clean:
 	rm -rf build pc_sim pc_sim_tsan
 
-.PHONY: all tsan run kilitlenme clean
+.PHONY: all tsan run kilitlenme deneyler deney1 deney2 deney3 deney4 deney5 clean
 
 -include $(OBJS:.o=.d)
