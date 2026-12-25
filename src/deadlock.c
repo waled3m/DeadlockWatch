@@ -62,10 +62,26 @@ void track_wait(Worker *w, WaitState reason, Buffer *b)
     unlock_state();
 }
 
+/* Beklemeyi bitirir ve geçen süreyi türüne göre toplama ekler. w beklemiyorsa
+ * bir şey yapmaz. state_lock tutulurken çağrılır. */
+static void end_wait(Worker *w)
+{
+    if (w->state == RUNNING)
+        return;
+
+    double waited = elapsed_ms() - w->wait_start;
+    if (w->state == WAIT_LOCK)
+        w->lock_wait_ms += waited;
+    else
+        w->buffer_wait_ms += waited;
+    w->wait_count++;
+    w->state = RUNNING;
+}
+
 void track_acquired(Worker *w, Buffer *b)
 {
     lock_state();
-    w->state = RUNNING;
+    end_wait(w);
     b->holder = w;
     unlock_state();
 }
@@ -95,7 +111,7 @@ bool track_must_quit(const Worker *w)
 void track_gave_up(Worker *w)
 {
     lock_state();
-    w->state = RUNNING;
+    end_wait(w);
     w->must_give_up = false;
     unlock_state();
 }

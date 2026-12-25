@@ -14,6 +14,9 @@ void clock_start(void);
 /* clock_start() çağrısından bu yana geçen süre (ms). */
 double elapsed_ms(void);
 
+/* Programın tüm iş parçacıklarının şimdiye kadar harcadığı işlemci zamanı (ms). */
+double cpu_time_ms(void);
+
 /* Çağıran iş parçacığını ms milisaniye uyutur. */
 void sleep_ms(long ms);
 

@@ -37,6 +37,13 @@ double elapsed_ms(void)
            (double)(now.tv_nsec - start_time.tv_nsec) / 1e6;
 }
 
+double cpu_time_ms(void)
+{
+    struct timespec used;
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &used);
+    return (double)used.tv_sec * 1000.0 + (double)used.tv_nsec / 1e6;
+}
+
 void sleep_ms(long ms)
 {
     /* sleep() yalnızca tam saniye kabul eder; ms için nanosleep() gerekir. */

@@ -37,6 +37,9 @@ struct Worker {
     WaitState state;
     Buffer *waiting_on;  /* Beklediği tampon (yalnızca beklerken anlamlı) */
     double wait_start;   /* Beklemenin başladığı an (ms) */
+    long wait_count;     /* Performans: kaç kez beklediği */
+    double lock_wait_ms; /* Performans: kilit beklerken geçen toplam süre */
+    double buffer_wait_ms; /* Performans: yer/öğe beklerken geçen süre */
     bool must_give_up;   /* Kurban seçildi: beklemekten vazgeçmeli */
     int sacrificed;      /* Kaç kez kurban seçildiği */
 };

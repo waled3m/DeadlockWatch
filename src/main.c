@@ -15,6 +15,7 @@
 #include "common/utils.h"
 #include "config.h"
 #include "deadlock.h"
+#include "stats.h"
 #include "worker.h"
 
 /* Yapılandırmadaki her iş parçacığını tamponlarına bağlayıp başlatır. */
@@ -126,6 +127,7 @@ int main(int argc, char **argv)
     fflush(stdout); /* Bekleme başlamadan önce ekranda görünsün */
 
     clock_start();
+    double cpu_start = cpu_time_ms();
     start_workers(&cfg, buffers, workers);
     detector_start(buffers, cfg.buffer_count, workers, cfg.worker_count);
 
@@ -136,6 +138,8 @@ int main(int argc, char **argv)
     for (int i = 0; i < cfg.worker_count; i++)
         check_rc(pthread_join(workers[i].thread, NULL),
                  "iş parçacığı bekleme");
+    double run_ms = elapsed_ms();
+    double cpu_ms = cpu_time_ms() - cpu_start;
 
     bool correct = true;
     printf("\n=== SONUÇ ===\n");
@@ -144,6 +148,7 @@ int main(int argc, char **argv)
             correct = false;
     printf("Senkronizasyon: %s\n", correct ? "DOĞRU" : "HATALI");
     print_locking(&cfg, buffers, workers);
+    stats_print(&cfg, workers, run_ms, cpu_ms);
 
     for (int i = 0; i < cfg.buffer_count; i++)
         buffer_destroy(&buffers[i]);
