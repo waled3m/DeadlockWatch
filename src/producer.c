@@ -15,8 +15,8 @@ void *producer_run(void *arg)
         /* Değer, üreticiyi de gösterir: dosyadaki 2. üreticinin 5. öğesi
          * 2000005 olur. */
         int item = self->number * 1000000 + seq;
-        if (!buffer_put(self->output, item, self->id))
-            break; /* Tampon kapandı: süre doldu */
+        if (!buffer_put(self->output, item, self))
+            break; /* Süre doldu */
 
         self->added_count++;
         self->added_sum += item;

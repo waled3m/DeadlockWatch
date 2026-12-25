@@ -1,8 +1,8 @@
 /*
  * config.c - Yapılandırma dosyası ayrıştırıcısının gerçekleştirimi.
  *
- * Dosya üç kez taranır: önce tamponlar, sonra bağlantılar, en son süreler
- * okunur. Böylece bir bağlantı işlenirken tamponlar, bir süre işlenirken de
+ * Dosya üç kez taranır: önce tamponlar, sonra bağlantılar, en son değerler
+ * okunur. Böylece bir bağlantı işlenirken tamponlar, bir değer işlenirken de
  * iş parçacıkları kesin olarak bilinir; satırların sırası önemli olmaz.
  */
 #include "config.h"
@@ -198,8 +198,8 @@ static bool parse_link(Parser *ps, Config *cfg, const char *first)
     return true;
 }
 
-/* t:20 (çalışma süresi, sn) veya P1:2 (iş parçacığının süresi, ms) */
-static bool parse_time(Parser *ps, Config *cfg, const char *name)
+/* t:20 (çalışma süresi, sn), P1:2 (iş parçacığının süresi, ms), tutbekle:1 */
+static bool parse_value(Parser *ps, Config *cfg, const char *name)
 {
     long *target;
     long min, max;
@@ -208,6 +208,10 @@ static bool parse_time(Parser *ps, Config *cfg, const char *name)
         target = &cfg->duration_s;
         min = 1;
         max = MAX_DURATION_S;
+    } else if (strcmp(name, "tutbekle") == 0) {
+        target = &cfg->hold_and_wait;
+        min = 0;
+        max = 1;
     } else {
         int i = find_worker(cfg, name);
         if (i == NONE)
@@ -218,7 +222,7 @@ static bool parse_time(Parser *ps, Config *cfg, const char *name)
     }
 
     if (*target != NONE)
-        return fail(ps, "%s için süre zaten verilmiş", name);
+        return fail(ps, "%s için değer zaten verilmiş", name);
     return read_number(ps, min, max, target) && expect_end(ps);
 }
 
@@ -240,7 +244,7 @@ static bool parse_line(Parser *ps, Config *cfg, char wanted)
     if (skip_symbol(ps, '>'))
         return wanted != '>' || parse_link(ps, cfg, name);
     if (skip_symbol(ps, ':'))
-        return wanted != ':' || parse_time(ps, cfg, name);
+        return wanted != ':' || parse_value(ps, cfg, name);
     return fail(ps, "%s adından sonra '[', '>' veya ':' bekleniyordu", name);
 }
 
@@ -300,7 +304,7 @@ static bool check_complete(Parser *ps, const Config *cfg)
 bool config_load(const char *path, Config *cfg)
 {
     Parser ps = { .path = path };
-    *cfg = (Config){ .duration_s = NONE };
+    *cfg = (Config){ .duration_s = NONE, .hold_and_wait = NONE };
 
     FILE *file = fopen(path, "r");
     if (file == NULL)
@@ -310,6 +314,8 @@ bool config_load(const char *path, Config *cfg)
               scan_file(file, &ps, cfg, '>') &&
               scan_file(file, &ps, cfg, ':') && check_complete(&ps, cfg);
     fclose(file);
+    if (cfg->hold_and_wait == NONE)
+        cfg->hold_and_wait = 0; /* Yazılmadıysa kapalıdır */
     return ok;
 }
 
@@ -328,7 +334,11 @@ void config_print(const Config *cfg)
     for (int i = 0; i < cfg->buffer_count; i++)
         printf(" %s[%d]", cfg->buffers[i].name, cfg->buffers[i].capacity);
 
-    printf("\n\nKimlik  Girdi  Çıktı  Süre\n");
+    printf("\nTut-bekle: %s\n", cfg->hold_and_wait
+                                      ? "açık (kilitlenme oluşabilir)"
+                                      : "kapalı");
+
+    printf("\nKimlik  Girdi  Çıktı  Süre\n");
     for (int i = 0; i < cfg->worker_count; i++) {
         const WorkerConfig *w = &cfg->workers[i];
         printf("%-6s  %-5s  %-5s  %ld ms\n", w->id, buffer_name(cfg, w->input),

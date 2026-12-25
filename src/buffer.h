@@ -10,18 +10,25 @@
 #include <pthread.h>
 #include <stdbool.h>
 
+typedef struct Worker Worker;  /* Tanımı worker.h dosyasında */
+
 typedef struct {
     const char *name;          /* Loglarda görünen ad, örn. "A" */
     int *items;                /* Dairesel dizi */
     int capacity;              /* En fazla öğe sayısı */
-    int count;                 /* Şu anki öğe sayısı */
+    int count;                 /* Şu anki öğe sayısı (bkz. track_count) */
     int head;                  /* Sıradaki çıkarılacak öğenin konumu */
     int tail;                  /* Sıradaki eklenecek öğenin konumu */
-    bool closed;               /* true ise artık ekleme/çıkarma yapılmaz */
+
+    long lock_count;           /* Kilit kaç kez alındı */
+    long contended_count;      /* Bunların kaçında kilit doluydu (çekişme) */
 
     pthread_mutex_t lock;      /* Yukarıdaki alanları korur */
     pthread_cond_t not_full;   /* Üreticiler burada bekler */
     pthread_cond_t not_empty;  /* Tüketiciler burada bekler */
+
+    Worker *holder;            /* Kilidi tutan, yoksa NULL. Kilitlenme tespiti
+                                * içindir; deadlock.c'deki state_lock korur. */
 } Buffer;
 
 /* Tamponu hazırlar. Başarılıysa true döner. */
@@ -30,16 +37,19 @@ bool buffer_init(Buffer *b, const char *name, int capacity);
 /* Kaynakları geri verir. Tamponu kullanan iş parçacığı kalmamış olmalıdır. */
 void buffer_destroy(Buffer *b);
 
-/* Öğe ekler; tampon doluysa bekler. Tampon kapandıysa false döner. */
-bool buffer_put(Buffer *b, int item, const char *who);
+/* Öğe ekler; tampon doluysa bekler. Süre dolduysa ya da iş parçacığı bir
+ * kilitlenmeyi çözmek için kurban seçildiyse eklemeden false döner. */
+bool buffer_put(Buffer *b, int item, Worker *self);
 
-/* Öğe çıkarır; tampon boşsa bekler. Tampon kapandıysa false döner. */
-bool buffer_get(Buffer *b, int *item, const char *who);
+/* Öğe çıkarır; tampon boşsa bekler. Süre dolduysa çıkarmadan false döner. */
+bool buffer_get(Buffer *b, int *item, Worker *self);
 
-/* Tamponu kapatır ve bekleyen tüm iş parçacıklarını uyandırır. */
-void buffer_close(Buffer *b);
+/* buffer_get() gibidir ama kilidi BIRAKMADAN döner; çağıran, işi bitince
+ * buffer_unlock() çağırmalıdır. "Tut ve bekle" deneyinde kullanılır. */
+bool buffer_get_and_hold(Buffer *b, int *item, Worker *self);
+void buffer_unlock(Buffer *b, Worker *self);
 
-/* Dolu/boş denetimi. Çağıran, b->lock kilidini tutuyor olmalıdır. */
+/* Dolu/boş denetimi. Çağıran, lock ya da state_lock kilidini tutmalıdır. */
 bool buffer_is_full(const Buffer *b);
 bool buffer_is_empty(const Buffer *b);
 

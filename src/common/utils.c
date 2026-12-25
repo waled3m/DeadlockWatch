@@ -47,6 +47,21 @@ void sleep_ms(long ms)
         ;
 }
 
+struct timespec time_after_ms(long ms)
+{
+    struct timespec ts;
+
+    /* pthread'in süreli beklemeleri varsayılan olarak bu saati kullanır. */
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_sec += ms / 1000;
+    ts.tv_nsec += (ms % 1000) * 1000000L;
+    if (ts.tv_nsec >= 1000000000L) {
+        ts.tv_sec++;
+        ts.tv_nsec -= 1000000000L;
+    }
+    return ts;
+}
+
 void check_rc(int rc, const char *what)
 {
     if (rc != 0) {
@@ -90,4 +105,15 @@ void log_event(const char *who, const char *fmt, ...)
     check_rc(pthread_mutex_unlock(&log_lock), "log kilidi bırakma");
 
     va_end(args);
+}
+
+void log_text(const char *text, bool on_screen)
+{
+    check_rc(pthread_mutex_lock(&log_lock), "log kilidi alma");
+    fputs(text, log_file != NULL ? log_file : stdout);
+    if (log_file != NULL && on_screen) {
+        fputs(text, stdout);
+        fflush(stdout);
+    }
+    check_rc(pthread_mutex_unlock(&log_lock), "log kilidi bırakma");
 }

@@ -2,6 +2,7 @@
 # make        : programı derler (pc_sim)
 # make run    : ödevdeki örnek yapılandırmayla çalıştırır (20 sn);
 #               loglar ornek.log dosyasına, sonuç ekrana yazılır
+# make kilitlenme : bilerek kilitlenen örneği çalıştırır (5 sn)
 # make tsan   : örneği yarış durumu (race condition) denetimiyle çalıştırır
 # make clean  : derleme çıktılarını siler
 
@@ -34,9 +35,12 @@ pc_sim_tsan: $(SRCS) $(wildcard src/*.h src/common/*.h)
 run: pc_sim
 	./pc_sim configs/ornek.txt ornek.log
 
+kilitlenme: pc_sim
+	./pc_sim configs/kilitlenme.txt kilitlenme.log
+
 clean:
 	rm -rf build pc_sim pc_sim_tsan
 
-.PHONY: all tsan run clean
+.PHONY: all tsan run kilitlenme clean
 
 -include $(OBJS:.o=.d)

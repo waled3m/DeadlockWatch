@@ -14,6 +14,7 @@
 #include "buffer.h"
 #include "common/utils.h"
 #include "config.h"
+#include "deadlock.h"
 #include "worker.h"
 
 /* Yapılandırmadaki her iş parçacığını tamponlarına bağlayıp başlatır. */
@@ -27,6 +28,8 @@ static void start_workers(const Config *cfg, Buffer *buffers, Worker *workers)
         void *(*run)(void *) = consumer_run;
 
         *w = (Worker){ .id = wc->id, .interval_ms = wc->interval_ms };
+        w->hold_input = cfg->hold_and_wait && wc->input != NONE &&
+                        wc->output != NONE;
         if (wc->output != NONE)
             w->output = &buffers[wc->output];
         if (wc->input != NONE) {
@@ -68,6 +71,31 @@ static bool check_buffer(const Buffer *b, const Worker *workers, int count)
     return correct;
 }
 
+/* Kilitlerde ne kadar çekişme yaşandığını ve bulunan kilitlenmeleri yazar. */
+static void print_locking(const Config *cfg, const Buffer *buffers,
+                          const Worker *workers)
+{
+    for (int i = 0; i < cfg->buffer_count; i++) {
+        const Buffer *b = &buffers[i];
+        double percent = 0.0;
+        if (b->lock_count > 0)
+            percent = 100.0 * (double)b->contended_count / (double)b->lock_count;
+        printf("Kilit %s: %ld kez alındı, %ld kez beklendi (%%%.1f çekişme)\n",
+               b->name, b->lock_count, b->contended_count, percent);
+    }
+
+    int found = detector_count();
+    int sacrificed = 0;
+    for (int i = 0; i < cfg->worker_count; i++)
+        sacrificed += workers[i].sacrificed;
+
+    if (found == 0)
+        printf("Kilitlenme: tespit edilmedi\n");
+    else
+        printf("Kilitlenme: %d kez (dakikada %.0f), feda edilen öğe: %d\n",
+               found, found * 60.0 / (double)cfg->duration_s, sacrificed);
+}
+
 int main(int argc, char **argv)
 {
     Config cfg;
@@ -99,12 +127,12 @@ int main(int argc, char **argv)
 
     clock_start();
     start_workers(&cfg, buffers, workers);
+    detector_start(buffers, cfg.buffer_count, workers, cfg.worker_count);
 
-    /* Süre dolunca tüm tamponlar kapatılır. Bekleyen iş parçacıkları hemen,
-     * uyuyanlar ise uykuları bitince sonlanır. */
+    /* Süre dolunca herkes durdurulur. Bekleyen iş parçacıkları birkaç ms
+     * içinde, uyuyanlar ise uykuları bitince sonlanır. */
     sleep_ms(cfg.duration_s * 1000);
-    for (int i = 0; i < cfg.buffer_count; i++)
-        buffer_close(&buffers[i]);
+    detector_stop();
     for (int i = 0; i < cfg.worker_count; i++)
         check_rc(pthread_join(workers[i].thread, NULL),
                  "iş parçacığı bekleme");
@@ -115,6 +143,7 @@ int main(int argc, char **argv)
         if (!check_buffer(&buffers[i], workers, cfg.worker_count))
             correct = false;
     printf("Senkronizasyon: %s\n", correct ? "DOĞRU" : "HATALI");
+    print_locking(&cfg, buffers, workers);
 
     for (int i = 0; i < cfg.buffer_count; i++)
         buffer_destroy(&buffers[i]);

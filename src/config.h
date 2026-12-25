@@ -8,6 +8,8 @@
  *   A>C1      C1 tüketicisi A tamponundan okur
  *   B>C3>A    C3 tüketicisi B'den okur, işlediği öğeyi A'ya yazar
  *   P1:2      P1'in süresi 2 milisaniyedir
+ *   tutbekle:1  (isteğe bağlı, kilitlenme deneyi) C3 gibi tüketip üretenler
+ *             girdi kilidini bırakmadan çıktı kilidini ister
  */
 #ifndef CONFIG_H
 #define CONFIG_H
@@ -34,6 +36,7 @@ typedef struct {
 
 typedef struct {
     long duration_s;
+    long hold_and_wait;   /* 1: "tut ve bekle" açık (tutbekle:1), 0: kapalı */
     BufferConfig buffers[MAX_BUFFERS];
     int buffer_count;
     WorkerConfig workers[MAX_WORKERS];
