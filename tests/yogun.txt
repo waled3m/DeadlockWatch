@@ -1,0 +1,30 @@
+//Yoğun yük: hiç beklemeden çalışan 6 üretici ve 6 tüketici, küçük tampon.
+//Yarış durumlarını ortaya çıkarmak için kullanılır (make kilitsiz, make test).
+A[3]
+t:2
+
+P1>A
+P2>A
+P3>A
+P4>A
+P5>A
+P6>A
+A>C1
+A>C2
+A>C3
+A>C4
+A>C5
+A>C6
+
+P1:0
+P2:0
+P3:0
+P4:0
+P5:0
+P6:0
+C1:0
+C2:0
+C3:0
+C4:0
+C5:0
+C6:0

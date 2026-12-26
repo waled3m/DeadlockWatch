@@ -1,13 +1,18 @@
-# İşletim Sistemleri Projesi - Üretici/Tüketici
-# make        : programı derler (pc_sim)
-# make run    : ödevdeki örnek yapılandırmayla çalıştırır (20 sn);
-#               loglar ornek.log dosyasına, sonuç ekrana yazılır
-# make kilitlenme : bilerek kilitlenen örneği çalıştırır (5 sn)
-# make deney1  : ödevdeki 1. deneyi çalıştırır (60 sn); deney2 ... deney5 de
-#               aynı biçimdedir, loglar deney1.log gibi dosyalara yazılır
-# make deneyler : beş deneyi sırayla çalıştırır (yaklaşık 5 dakika)
-# make tsan   : örneği yarış durumu (race condition) denetimiyle çalıştırır
-# make clean  : derleme çıktılarını siler
+# İşletim Sistemleri Projesi - Üretici/Tüketici simülasyonu
+#
+#   make             programı derler (pc_sim)
+#   make run         ödevdeki örnek yapılandırmayı çalıştırır (20 sn);
+#                    loglar ornek.log dosyasına, sonuç ekrana yazılır
+#   make kilitlenme  bilerek kilitlenen örneği çalıştırır (5 sn)
+#   make deney1      bir deneyi çalıştırır (60 sn; deney1 ... deney5). Ekran
+#                    çıktısı sonuclar/deney1.txt, log sonuclar/deney1.log olur
+#   make deneyler    beş deneyi sırayla çalıştırır (5 dk)
+#   make coffman     kilitlenmenin dört koşulunu tek tek kırar (1 dk)
+#   make ekdeney     Deney 3'ü farklı tespit aralıklarıyla tekrarlar (1 dk)
+#   make test        otomatik testleri çalıştırır (yaklaşık 5 sn)
+#   make kilitsiz    kilitler olmasaydı neyin bozulacağını gösterir (4 sn)
+#   make tsan        örneği yarış durumu (race condition) denetimiyle çalıştırır
+#   make clean       derleme çıktılarını ve bu klasördeki logları siler
 
 CC       = gcc
 CPPFLAGS = -D_POSIX_C_SOURCE=200809L -Isrc
@@ -41,20 +46,45 @@ run: pc_sim
 kilitlenme: pc_sim
 	./pc_sim configs/kilitlenme.txt kilitlenme.log
 
-# Deneyler aynı anda değil sırayla çalışır; yoksa birbirinin ölçümünü bozarlar.
-deney1 deney2 deney3 deney4 deney5: pc_sim
-	./pc_sim configs/$@.txt $@.log
+DENEYLER = deney1 deney2 deney3 deney4 deney5
 
-deneyler: pc_sim
-	@for i in 1 2 3 4 5; do \
-		echo "##### DENEY $$i #####"; \
-		./pc_sim configs/deney$$i.txt deney$$i.log || exit 1; \
-		echo; \
-	done
+deneyler: $(DENEYLER)
+
+# $@ hedefin adıdır; örneğin deney1 için configs/deney1.txt okunur
+$(DENEYLER): pc_sim
+	@mkdir -p sonuclar
+	@echo "$@ çalışıyor (60 sn)..."
+	@./pc_sim configs/$@.txt sonuclar/$@.log > sonuclar/$@.txt; \
+	  code=$$?; cat sonuclar/$@.txt; exit $$code
+
+coffman: pc_sim pc_sim_kilitsiz
+	@sh tests/coffman.sh
+
+ekdeney: pc_sim
+	@sh tests/ek_deney.sh
+
+test: pc_sim pc_sim_kilitsiz
+	@sh tests/test.sh
+
+# --wrap: bu fonksiyonların yerine tests/kilitsiz.c'dekiler çağrılır
+WRAP = -Wl,--wrap=pthread_mutex_trylock,--wrap=pthread_mutex_unlock \
+       -Wl,--wrap=pthread_cond_timedwait,--wrap=track_acquired
+
+pc_sim_kilitsiz: $(OBJS) tests/kilitsiz.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WRAP) $^ -o $@
+
+SONUC = sed -n '/SONUÇ/,/Senkronizasyon/p'
+
+kilitsiz: pc_sim pc_sim_kilitsiz
+	@echo "Kilitler etkisiz:"
+	@./pc_sim_kilitsiz tests/yogun.txt build/kilitsiz.log | $(SONUC)
+	@echo; echo "Aynı yapılandırma, kilitler çalışıyor:"
+	@./pc_sim tests/yogun.txt build/yogun.log | $(SONUC)
 
 clean:
-	rm -rf build pc_sim pc_sim_tsan
+	rm -rf build pc_sim pc_sim_tsan pc_sim_kilitsiz *.log
 
-.PHONY: all tsan run kilitlenme deneyler deney1 deney2 deney3 deney4 deney5 clean
+.PHONY: all tsan run kilitlenme deneyler $(DENEYLER) coffman ekdeney test \
+        kilitsiz clean
 
 -include $(OBJS:.o=.d)
