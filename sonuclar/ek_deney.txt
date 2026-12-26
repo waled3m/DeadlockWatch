@@ -1,0 +1,11 @@
+Deney 3'ün farklı ayarlarla tekrarı (her biri 60 sn)
+
+Ayar          Tamamlanan/sn  Kilitlenme/dk  Fark edilme (ms)  Kaybolan öğe
+tespit:10              63.1            941                 9             0
+tespit:25              59.1            868                14             0
+tespit:50              48.6            712                32             0
+tespit:100             31.9            464                75             0
+tespit:250             16.1            238               198             0
+tespit:500              8.3            119               444             0
+tespit:1000             4.1             59               945             0
+tutbekle:0             98.6              0                 0             0

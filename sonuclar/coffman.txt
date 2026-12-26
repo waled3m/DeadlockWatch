@@ -1,0 +1,13 @@
+Deney 3'te Coffman koşulları tek tek kırılırsa ne olur? (her biri 60 sn)
+
+Kırılan koşul             Nasıl kırıldı?                  Kilitlenme  Tamamlanan/sn    Log hatası   Veri
+hiçbiri                   -                                        1            0.0             0   doğru
+1. karşılıklı dışlama     kilitler etkisiz                         0           98.9        148849   BOZUK
+2. tut ve bekle           aynı anda tek kilit tutulur              0           98.6             0   doğru
+3. zorla geri alınamama   kurbanın kilidi geri alınır            465           31.8             0   doğru
+4. döngüsel bekleme       kilitler hep aynı sırada alınır          0           65.4             0   doğru
+
+Hiçbiri kırılmazsa ilk kilitlenme kalıcı olur ve sistem durur. Birini kırmak
+yeter ama bedeli değişir: 1'de veri bozulur, 3'te kilitlenme fark edilene
+kadar beklenir, 4'te kilitler işleme boyunca tutulduğu için sıra oluşur.
+Log hatası: tests/check_log.awk'ın logu baştan oynatırken bulduğu ihlaller.

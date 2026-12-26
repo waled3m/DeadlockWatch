@@ -1,0 +1,82 @@
+=== YAPILANDIRMA ===
+Süre     : 60 sn
+Tamponlar: A[5] B[5]
+Tut-bekle: açık (kilitlenme oluşabilir)
+Tespit   : 100 ms'de bir
+
+Kimlik  Girdi  Çıktı  Süre
+P1      -      A      10 ms
+P2      -      A      10 ms
+P3      -      B      10 ms
+P4      -      B      10 ms
+C1      A      B      10 ms
+C2      A      B      10 ms
+C3      B      A      10 ms
+C4      B      A      10 ms
+C5      A      -      10 ms
+
+60 saniye çalışıyor...
+
+*** KİLİTLENME 1 (100 ms) ***
+  Döngüsel bekleme: C1 -> C4 -> C1
+    C1: A kilidini tutuyor, B kilidini bekliyor (80 ms)
+    C4: B kilidini tutuyor, A kilidini bekliyor (80 ms)
+  Bloke olan diğer iş parçacıkları ve bekledikleri:
+    P1 -> C1, P2 -> C1, P3 -> C4, P4 -> C4, C2 -> C1, C3 -> C4, C5 -> C1
+  Kaynak çekişmesi:
+    A [0/5] kilidi tutan: C1, bekleyenler: P1 P2 C2 C4 C5
+    B [1/5] kilidi tutan: C4, bekleyenler: P3 P4 C1 C3
+  Kurtarma: C1 tuttuğu kilidi bırakacak
+
+*** KİLİTLENME 2 (202 ms) ***
+  Döngüsel bekleme: C2 -> C4 -> C2
+    C2: A kilidini tutuyor, B kilidini bekliyor (71 ms)
+    C4: B kilidini tutuyor, A kilidini bekliyor (182 ms)
+  Bloke olan diğer iş parçacıkları ve bekledikleri:
+    P1 -> C2, P2 -> C2, P3 -> C4, P4 -> C4, C1 -> C4, C3 -> C4, C5 -> C2
+  Kaynak çekişmesi:
+    A [0/5] kilidi tutan: C2, bekleyenler: P1 P2 C4 C5
+    B [1/5] kilidi tutan: C4, bekleyenler: P3 P4 C1 C2 C3
+  Kurtarma: C2 tuttuğu kilidi bırakacak
+
+*** KİLİTLENME 3 (305 ms) ***
+  Döngüsel bekleme: C2 -> C4 -> C2
+    C2: A kilidini tutuyor, B kilidini bekliyor (72 ms)
+    C4: B kilidini tutuyor, A kilidini bekliyor (72 ms)
+  Bloke olan diğer iş parçacıkları ve bekledikleri:
+    P1 -> C2, P2 -> C2, P3 -> C4, P4 -> C4, C1 -> C4, C3 -> C4, C5 -> C2
+  Kaynak çekişmesi:
+    A [3/5] kilidi tutan: C2, bekleyenler: P1 P2 C4 C5
+    B [0/5] kilidi tutan: C4, bekleyenler: P3 P4 C1 C2 C3
+  Kurtarma: C4 tuttuğu kilidi bırakacak
+(Sonraki kilitlenmeler yalnızca loga yazılacak)
+
+=== SONUÇ ===
+Tampon A: giren 2327, çıkan 2323, kalan 4 -> DOĞRU
+Tampon B: giren 855, çıkan 851, kalan 4 -> DOĞRU
+Senkronizasyon: DOĞRU
+
+=== PERFORMANS ===
+Süre: 60.00 sn, CPU kullanımı: %0.9 (100 = bir çekirdek)
+Verim: 32.3 öğe/sn üretildi, 32.1 öğe/sn tamamlandı
+Doluluk A: ortalama 3.91/5 (%78)
+Doluluk B: ortalama 2.45/5 (%49)
+Kilit A: 4653 kez alındı, 1506 kez beklendi (%32.4 çekişme)
+Kilit B: 1854 kez alındı, 643 kez beklendi (%34.7 çekişme)
+Kilitlenme: 460 kez (dakikada 460), kaybolan öğe: 0
+Fark edilme süresi: ortalama 75 ms
+
+                              Kilit      Dolu tampon       Boş tampon   En uzun           Bloke
+Kimlik      Öğe/sn     kez  ort(ms)     kez  ort(ms)     kez  ort(ms)      (ms)     (ms)      %
+P1            12.2     371    31.84     559    72.88       0     0.00     518.4    52555   87.6
+P2            12.4     370    30.73     575    71.30       0     0.00     508.1    52370   87.3
+P3             3.8     127   136.82     104   387.45       0     0.00     751.8    57671   96.1
+P4             3.8     134   129.28     105   384.14       0     0.00     599.8    57659   96.1
+C1             3.3     222   143.93     145   179.37       1    10.09     714.8    57970   96.6
+C2             3.3     243   137.09     137   179.03       1   121.24     505.9    57961   96.6
+C3             7.1     370   122.83     296    30.06      98    13.43     656.1    55662   92.8
+C4             7.1     380   121.93     293    29.24     102     7.17     617.2    55631   92.7
+C5            32.1     256   157.11       0     0.00       1   211.89     487.9    40431   67.4
+Ortalama
+  Üretici      8.1     250    57.77     336   120.90       0     0.00     751.8    55064   91.8
+  Tüketici    10.6     294   134.10     174    78.07      41    11.78     714.8    53531   89.2

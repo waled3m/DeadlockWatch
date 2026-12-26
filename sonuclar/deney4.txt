@@ -1,0 +1,54 @@
+=== YAPILANDIRMA ===
+Süre     : 60 sn
+Tamponlar: A[5]
+Tut-bekle: kapalı
+Tespit   : 100 ms'de bir
+
+Kimlik  Girdi  Çıktı  Süre
+P1      -      A      50 ms
+P2      -      A      50 ms
+P3      -      A      50 ms
+P4      -      A      50 ms
+C1      A      -      10 ms
+C2      A      -      10 ms
+C3      A      -      10 ms
+C4      A      -      10 ms
+C5      A      -      10 ms
+C6      A      -      10 ms
+C7      A      -      10 ms
+C8      A      -      10 ms
+C9      A      -      10 ms
+C10     A      -      10 ms
+
+60 saniye çalışıyor...
+
+=== SONUÇ ===
+Tampon A: giren 4783, çıkan 4783, kalan 0 -> DOĞRU
+Senkronizasyon: DOĞRU
+
+=== PERFORMANS ===
+Süre: 60.00 sn, CPU kullanımı: %0.7 (100 = bir çekirdek)
+Verim: 79.7 öğe/sn üretildi, 79.7 öğe/sn tamamlandı
+Doluluk A: ortalama 0.00/5 (%0)
+Kilit A: 9580 kez alındı, 163 kez beklendi (%1.7 çekişme)
+Kilitlenme: tespit edilmedi
+
+                              Kilit      Dolu tampon       Boş tampon   En uzun           Bloke
+Kimlik      Öğe/sn     kez  ort(ms)     kez  ort(ms)     kez  ort(ms)      (ms)     (ms)      %
+P1            19.9      35     0.05       0     0.00       0     0.00       0.4        2    0.0
+P2            19.9      35     0.05       0     0.00       0     0.00       0.2        2    0.0
+P3            19.9      41     0.04       0     0.00       0     0.00       0.2        2    0.0
+P4            19.9      11     0.04       0     0.00       0     0.00       0.3        0    0.0
+C1             8.0       1     0.05       0     0.00     480   114.75     140.5    55079   91.8
+C2             7.9      11     0.02       0     0.00     478   115.33     200.8    55130   91.9
+C3             8.0       5     0.02       0     0.00     480   114.91     146.8    55157   91.9
+C4             8.0       3     0.01       0     0.00     479   115.15     140.2    55158   91.9
+C5             8.0       2     0.01       0     0.00     479   115.17     140.6    55165   91.9
+C6             7.9       7     0.03       0     0.00     477   115.66     239.0    55172   92.0
+C7             8.0       5     0.02       0     0.00     479   115.16     146.7    55162   91.9
+C8             8.0       2     0.00       0     0.00     479   115.12     140.3    55144   91.9
+C9             8.0       3     0.00       0     0.00     480   114.91     150.2    55158   91.9
+C10            8.0       2     0.03       0     0.00     480   114.91     150.4    55157   91.9
+Ortalama
+  Üretici     19.9      30     0.05       0     0.00       0     0.00       0.4        1    0.0
+  Tüketici     8.0       4     0.02       0     0.00     479   115.11     239.0    55148   91.9

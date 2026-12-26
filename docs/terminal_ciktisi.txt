@@ -1,0 +1,272 @@
+$ make
+gcc -D_POSIX_C_SOURCE=200809L -Isrc -std=c11 -Wall -Wextra -Wpedantic -g -O2 -pthread -MMD -MP -c src/buffer.c -o build/buffer.o
+gcc -D_POSIX_C_SOURCE=200809L -Isrc -std=c11 -Wall -Wextra -Wpedantic -g -O2 -pthread -MMD -MP -c src/config.c -o build/config.o
+gcc -D_POSIX_C_SOURCE=200809L -Isrc -std=c11 -Wall -Wextra -Wpedantic -g -O2 -pthread -MMD -MP -c src/consumer.c -o build/consumer.o
+gcc -D_POSIX_C_SOURCE=200809L -Isrc -std=c11 -Wall -Wextra -Wpedantic -g -O2 -pthread -MMD -MP -c src/deadlock.c -o build/deadlock.o
+gcc -D_POSIX_C_SOURCE=200809L -Isrc -std=c11 -Wall -Wextra -Wpedantic -g -O2 -pthread -MMD -MP -c src/main.c -o build/main.o
+gcc -D_POSIX_C_SOURCE=200809L -Isrc -std=c11 -Wall -Wextra -Wpedantic -g -O2 -pthread -MMD -MP -c src/producer.c -o build/producer.o
+gcc -D_POSIX_C_SOURCE=200809L -Isrc -std=c11 -Wall -Wextra -Wpedantic -g -O2 -pthread -MMD -MP -c src/stats.c -o build/stats.o
+gcc -D_POSIX_C_SOURCE=200809L -Isrc -std=c11 -Wall -Wextra -Wpedantic -g -O2 -pthread -MMD -MP -c src/worker.c -o build/worker.o
+gcc -D_POSIX_C_SOURCE=200809L -Isrc -std=c11 -Wall -Wextra -Wpedantic -g -O2 -pthread -MMD -MP -c src/common/utils.c -o build/common/utils.o
+gcc -pthread build/buffer.o build/config.o build/consumer.o build/deadlock.o build/main.o build/producer.o build/stats.o build/worker.o build/common/utils.o -o pc_sim
+
+$ make test
+gcc -D_POSIX_C_SOURCE=200809L -Isrc -std=c11 -Wall -Wextra -Wpedantic -g -O2 -pthread -Wl,--wrap=pthread_mutex_trylock,--wrap=pthread_mutex_unlock -Wl,--wrap=pthread_cond_timedwait,--wrap=track_acquired build/buffer.o build/config.o build/consumer.o build/deadlock.o build/main.o build/producer.o build/stats.o build/worker.o build/common/utils.o tests/kilitsiz.c -o pc_sim_kilitsiz
+GEÇTİ  ödevdeki örnek doğru çalışır, kilitlenmez
+GEÇTİ  yoğun yükte öğe kaybolmaz, kilit paylaşılmaz
+GEÇTİ  kilitler etkisizken aynı denetim hatayı yakalar
+GEÇTİ  zıt kilit sırası: kilitlenme çözülür, öğe kaybolmaz
+GEÇTİ  kilitlenme raporu döngüyü ve çekişmeyi gösterir
+GEÇTİ  tut-bekle kapalıyken aynı sistem kilitlenmez
+GEÇTİ  kilitler hep aynı sırada alınırsa kilitlenmez
+GEÇTİ  kurtarma kapalıyken kilitlenme kalıcı olur
+GEÇTİ  dolu tampon döngüsü bir öğe feda edilerek çözülür
+GEÇTİ  uzun uyuyan iş parçacığı bitişi geciktirmez
+GEÇTİ  Ctrl+C sonuçları yazdırarak durdurur
+GEÇTİ  yazanı olmayan tampon için uyarı verilir
+GEÇTİ  hatalı yapılandırma reddedilir: süre yok
+GEÇTİ  hatalı yapılandırma reddedilir: iki iş parçacığı
+GEÇTİ  hatalı yapılandırma reddedilir: tanımsız tampon
+GEÇTİ  hatalı yapılandırma reddedilir: sıfır boyutlu tampon
+GEÇTİ  hatalı yapılandırma reddedilir: süresi verilmeyen C2
+GEÇTİ  hatalı yapılandırma reddedilir: sayı olmayan süre
+GEÇTİ  hatalı yapılandırma reddedilir: iki kez tanımlı P1
+
+19 testin 19 tanesi geçti
+
+$ make kilitsiz
+Kilitler etkisiz:
+=== SONUÇ ===
+Tampon A: giren 121679, çıkan 121694, kalan -15 -> HATALI
+Senkronizasyon: HATALI
+
+Aynı yapılandırma, kilitler çalışıyor:
+=== SONUÇ ===
+Tampon A: giren 74045, çıkan 74044, kalan 1 -> DOĞRU
+Senkronizasyon: DOĞRU
+
+$ make run
+./pc_sim configs/ornek.txt ornek.log
+=== YAPILANDIRMA ===
+Süre     : 20 sn
+Tamponlar: A[22] B[12]
+Tut-bekle: kapalı
+Tespit   : 100 ms'de bir
+
+Kimlik  Girdi  Çıktı  Süre
+P1      -      A      2 ms
+P2      -      A      3 ms
+P3      -      B      2 ms
+C1      A      -      2 ms
+C2      B      -      3 ms
+C3      B      A      2 ms
+
+20 saniye çalışıyor...
+
+=== SONUÇ ===
+Tampon A: giren 9392, çıkan 9370, kalan 22 -> DOĞRU
+Tampon B: giren 9453, çıkan 9453, kalan 0 -> DOĞRU
+Senkronizasyon: DOĞRU
+
+=== PERFORMANS ===
+Süre: 20.00 sn, CPU kullanımı: %5.5 (100 = bir çekirdek)
+Verim: 779.0 öğe/sn üretildi, 777.9 öğe/sn tamamlandı
+Doluluk A: ortalama 21.96/22 (%100)
+Doluluk B: ortalama 0.71/12 (%6)
+Kilit A: 18766 kez alındı, 2010 kez beklendi (%10.7 çekişme)
+Kilit B: 18909 kez alındı, 102 kez beklendi (%0.5 çekişme)
+Kilitlenme: tespit edilmedi
+
+                              Kilit      Dolu tampon       Boş tampon   En uzun           Bloke
+Kimlik      Öğe/sn     kez  ort(ms)     kez  ort(ms)     kez  ort(ms)      (ms)     (ms)      %
+P1           172.9    1026     0.04    2643     4.77       0     0.00      13.0    12643   63.2
+P2           133.4       1     0.00    2658     4.39       0     0.00      24.2    11665   58.3
+P3           472.6      28     0.01       0     0.00       0     0.00       0.1        0    0.0
+C1           468.5     214     0.01       0     0.00       1     2.08       2.1        5    0.0
+C2           309.4      37     0.02       0     0.00    1433     0.51       5.5      731    3.7
+C3           163.2     806     0.05    2620     4.72     742     0.88      15.9    13051   65.3
+Ortalama
+  Üretici    259.7     352     0.04    1767     4.58       0     0.00      24.2     8103   40.5
+  Tüketici   313.7     352     0.04     873     4.72     725     0.64      15.9     4596   23.0
+
+$ head -n 30 ornek.log
+[     0.315 ms] C1   | A kilidini aldı
+[     0.320 ms] C1   | A boş, bekliyor (kilidi bıraktı)
+[     0.375 ms] C2   | B kilidini aldı
+[     0.377 ms] C2   | B boş, bekliyor (kilidi bıraktı)
+[     0.441 ms] C3   | B kilidini aldı
+[     0.449 ms] C3   | B boş, bekliyor (kilidi bıraktı)
+[     2.293 ms] P1   | A kilidini aldı
+[     2.300 ms] P1   | 1000001 üretti -> A [1/22]
+[     2.342 ms] P1   | A kilidini bıraktı
+[     2.402 ms] C1   | uyandı, A kilidini yeniden aldı
+[     2.409 ms] C1   | 1000001 tüketti <- A [0/22]
+[     2.411 ms] C1   | A kilidini bıraktı
+[     2.471 ms] P3   | B kilidini aldı
+[     2.474 ms] P3   | 3000001 üretti -> B [1/12]
+[     2.499 ms] P3   | B kilidini bıraktı
+[     2.546 ms] C2   | uyandı, B kilidini yeniden aldı
+[     2.553 ms] C2   | 3000001 tüketti <- B [0/12]
+[     2.555 ms] C2   | B kilidini bıraktı
+[     3.357 ms] P2   | A kilidini aldı
+[     3.363 ms] P2   | 2000001 üretti -> A [1/22]
+[     3.364 ms] P2   | A kilidini bıraktı
+[     4.595 ms] P1   | A kilidini aldı
+[     4.600 ms] P1   | 1000002 üretti -> A [2/22]
+[     4.602 ms] P1   | A kilidini bıraktı
+[     4.627 ms] C1   | A kilidini aldı
+[     4.660 ms] C1   | 2000001 tüketti <- A [1/22]
+[     4.663 ms] C1   | A kilidini bıraktı
+[     4.676 ms] P3   | B kilidini aldı
+[     4.679 ms] P3   | 3000002 üretti -> B [1/12]
+[     4.704 ms] P3   | B kilidini bıraktı
+
+$ awk -f tests/check_log.awk ornek.log
+47772 kilit alma ve 18845 öğe denetlendi, sorun yok
+
+$ make kilitlenme
+./pc_sim configs/kilitlenme.txt kilitlenme.log
+=== YAPILANDIRMA ===
+Süre     : 5 sn
+Tamponlar: A[5] B[5]
+Tut-bekle: açık (kilitlenme oluşabilir)
+Tespit   : 100 ms'de bir
+
+Kimlik  Girdi  Çıktı  Süre
+P1      -      A      10 ms
+P2      -      A      10 ms
+P3      -      B      10 ms
+P4      -      B      10 ms
+C1      A      B      10 ms
+C2      A      B      10 ms
+C3      B      A      10 ms
+C4      B      A      10 ms
+C5      A      -      10 ms
+
+5 saniye çalışıyor...
+
+*** KİLİTLENME 1 (101 ms) ***
+  Döngüsel bekleme: C2 -> C4 -> C2
+    C2: A kilidini tutuyor, B kilidini bekliyor (80 ms)
+    C4: B kilidini tutuyor, A kilidini bekliyor (80 ms)
+  Bloke olan diğer iş parçacıkları ve bekledikleri:
+    P1 -> C2, P2 -> C2, P3 -> C4, P4 -> C4, C1 -> C2, C3 -> C4, C5 -> C2
+  Kaynak çekişmesi:
+    A [0/5] kilidi tutan: C2, bekleyenler: P1 P2 C1 C4 C5
+    B [0/5] kilidi tutan: C4, bekleyenler: P3 P4 C2 C3
+  Kurtarma: C2 tuttuğu kilidi bırakacak
+
+*** KİLİTLENME 2 (201 ms) ***
+  Döngüsel bekleme: C1 -> C4 -> C1
+    C1: A kilidini tutuyor, B kilidini bekliyor (90 ms)
+    C4: B kilidini tutuyor, A kilidini bekliyor (180 ms)
+  Bloke olan diğer iş parçacıkları ve bekledikleri:
+    P1 -> C1, P2 -> C1, P3 -> C4, P4 -> C4, C2 -> C4, C3 -> C4, C5 -> C1
+  Kaynak çekişmesi:
+    A [0/5] kilidi tutan: C1, bekleyenler: P1 P2 C4 C5
+    B [0/5] kilidi tutan: C4, bekleyenler: P3 P4 C1 C2 C3
+  Kurtarma: C1 tuttuğu kilidi bırakacak
+
+*** KİLİTLENME 3 (301 ms) ***
+  Döngüsel bekleme: C1 -> C3 -> C1
+    C1: A kilidini tutuyor, B kilidini bekliyor (48 ms)
+    C3: B kilidini tutuyor, A kilidini bekliyor (48 ms)
+  Bloke olan diğer iş parçacıkları ve bekledikleri:
+    P1 -> C1, P2 -> C1, P3 -> C3, P4 -> C3, C2 -> C3, C4 -> C3, C5 -> C1
+  Kaynak çekişmesi:
+    A [4/5] kilidi tutan: C1, bekleyenler: P1 P2 C3 C5
+    B [0/5] kilidi tutan: C3, bekleyenler: P3 P4 C1 C2 C4
+  Kurtarma: C3 tuttuğu kilidi bırakacak
+(Sonraki kilitlenmeler yalnızca loga yazılacak)
+
+=== SONUÇ ===
+Tampon A: giren 184, çıkan 180, kalan 4 -> DOĞRU
+Tampon B: giren 70, çıkan 70, kalan 0 -> DOĞRU
+Senkronizasyon: DOĞRU
+
+=== PERFORMANS ===
+Süre: 5.00 sn, CPU kullanımı: %0.7 (100 = bir çekirdek)
+Verim: 30.8 öğe/sn üretildi, 29.4 öğe/sn tamamlandı
+Doluluk A: ortalama 3.66/5 (%73)
+Doluluk B: ortalama 2.59/5 (%52)
+Kilit A: 368 kez alındı, 101 kez beklendi (%27.4 çekişme)
+Kilit B: 157 kez alındı, 50 kez beklendi (%31.8 çekişme)
+Kilitlenme: 38 kez (dakikada 456), kaybolan öğe: 0
+Fark edilme süresi: ortalama 80 ms
+
+                              Kilit      Dolu tampon       Boş tampon   En uzun           Bloke
+Kimlik      Öğe/sn     kez  ort(ms)     kez  ort(ms)     kez  ort(ms)      (ms)     (ms)      %
+P1            11.2      22    47.46      43    79.03       0     0.00     319.0     4442   88.8
+P2            11.8      20    80.08      43    65.34       0     0.00     368.9     4411   88.2
+P3             4.2      11   126.22       9   378.65       0     0.00     491.3     4796   95.9
+P4             3.6      11   117.04       9   393.26       0     0.00     481.2     4827   96.5
+C1             2.6      22   142.67      10   164.59       1   100.62     363.0     4885   97.7
+C2             4.0      17   106.16      18   166.75       1     9.82     303.1     4816   96.3
+C3             5.4      30   140.66      15    19.60       7    33.10     298.0     4745   94.9
+C4             8.6      30   120.42      31    23.78      11    21.07     313.2     4582   91.6
+C5            29.4      19   174.70       0     0.00       1   211.37     358.8     3531   70.6
+Ortalama
+  Üretici      7.7      16    83.15      26   126.49       0     0.00     491.3     4619   92.4
+  Tüketici    10.0      24   136.40      15    76.73       4    37.40     363.0     4512   90.2
+
+$ grep -A 32 'KİLİTLENME 1 ' kilitlenme.log
+*** KİLİTLENME 1 (101 ms) ***
+  Döngüsel bekleme: C2 -> C4 -> C2
+    C2: A kilidini tutuyor, B kilidini bekliyor (80 ms)
+    C4: B kilidini tutuyor, A kilidini bekliyor (80 ms)
+  Bloke olan diğer iş parçacıkları ve bekledikleri:
+    P1 -> C2, P2 -> C2, P3 -> C4, P4 -> C4, C1 -> C2, C3 -> C4, C5 -> C2
+  Kaynak çekişmesi:
+    A [0/5] kilidi tutan: C2, bekleyenler: P1 P2 C1 C4 C5
+    B [0/5] kilidi tutan: C4, bekleyenler: P3 P4 C2 C3
+  Kurtarma: C2 tuttuğu kilidi bırakacak
+[   101.075 ms] C2   | A kilidini bıraktı
+[   101.090 ms] C2   | B kilidini bekliyor
+[   101.103 ms] P2   | A kilidini aldı
+[   101.104 ms] P2   | 2000001 üretti -> A [1/5]
+[   101.115 ms] P2   | A kilidini bıraktı
+[   101.137 ms] C1   | uyandı, A kilidini yeniden aldı
+[   101.139 ms] C1   | 2000001 tüketti <- A [0/5]
+[   111.292 ms] P2   | A kilidini bekliyor
+[   111.297 ms] C1   | B kilidini bekliyor
+
+*** KİLİTLENME 2 (201 ms) ***
+  Döngüsel bekleme: C1 -> C4 -> C1
+    C1: A kilidini tutuyor, B kilidini bekliyor (90 ms)
+    C4: B kilidini tutuyor, A kilidini bekliyor (180 ms)
+  Bloke olan diğer iş parçacıkları ve bekledikleri:
+    P1 -> C1, P2 -> C1, P3 -> C4, P4 -> C4, C2 -> C4, C3 -> C4, C5 -> C1
+  Kaynak çekişmesi:
+    A [0/5] kilidi tutan: C1, bekleyenler: P1 P2 C4 C5
+    B [0/5] kilidi tutan: C4, bekleyenler: P3 P4 C1 C2 C3
+  Kurtarma: C1 tuttuğu kilidi bırakacak
+[   211.910 ms] C1   | A kilidini bıraktı
+[   211.926 ms] C1   | B kilidini bekliyor
+[   211.934 ms] C4   | A kilidini aldı
+
+$ awk -f tests/check_log.awk kilitlenme.log
+724 kilit alma ve 254 öğe denetlendi, sorun yok
+
+$ make coffman
+Coffman deneyi çalışıyor (60 sn)...
+Deney 3'te Coffman koşulları tek tek kırılırsa ne olur? (her biri 60 sn)
+
+Kırılan koşul             Nasıl kırıldı?                  Kilitlenme  Tamamlanan/sn    Log hatası   Veri
+hiçbiri                   -                                        1            0.0             0   doğru
+1. karşılıklı dışlama     kilitler etkisiz                         0           98.9        148849   BOZUK
+2. tut ve bekle           aynı anda tek kilit tutulur              0           98.6             0   doğru
+3. zorla geri alınamama   kurbanın kilidi geri alınır            465           31.8             0   doğru
+4. döngüsel bekleme       kilitler hep aynı sırada alınır          0           65.4             0   doğru
+
+Hiçbiri kırılmazsa ilk kilitlenme kalıcı olur ve sistem durur. Birini kırmak
+yeter ama bedeli değişir: 1'de veri bozulur, 3'te kilitlenme fark edilene
+kadar beklenir, 4'te kilitler işleme boyunca tutulduğu için sıra oluşur.
+Log hatası: tests/check_log.awk'ın logu baştan oynatırken bulduğu ihlaller.
+
+$ make tsan > tsan.txt 2>&1; echo "çıkış kodu: $?, ThreadSanitizer uyarısı: $(grep -c 'WARNING: ThreadSanitizer' tsan.txt)"; sed -n '/SONUÇ/,/Senkronizasyon/p' tsan.txt
+çıkış kodu: 0, ThreadSanitizer uyarısı: 0
+=== SONUÇ ===
+Tampon A: giren 9307, çıkan 9285, kalan 22 -> DOĞRU
+Tampon B: giren 9370, çıkan 9369, kalan 1 -> DOĞRU
+Senkronizasyon: DOĞRU
+

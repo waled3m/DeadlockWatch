@@ -1,0 +1,34 @@
+=== YAPILANDIRMA ===
+Süre     : 60 sn
+Tamponlar: A[6]
+Tut-bekle: kapalı
+Tespit   : 100 ms'de bir
+
+Kimlik  Girdi  Çıktı  Süre
+P1      -      A      10 ms
+P2      -      A      10 ms
+C1      A      -      10 ms
+C2      A      -      10 ms
+
+60 saniye çalışıyor...
+
+=== SONUÇ ===
+Tampon A: giren 11817, çıkan 11817, kalan 0 -> DOĞRU
+Senkronizasyon: DOĞRU
+
+=== PERFORMANS ===
+Süre: 60.00 sn, CPU kullanımı: %0.9 (100 = bir çekirdek)
+Verim: 196.9 öğe/sn üretildi, 196.9 öğe/sn tamamlandı
+Doluluk A: ortalama 1.19/6 (%20)
+Kilit A: 23638 kez alındı, 820 kez beklendi (%3.5 çekişme)
+Kilitlenme: tespit edilmedi
+
+                              Kilit      Dolu tampon       Boş tampon   En uzun           Bloke
+Kimlik      Öğe/sn     kez  ort(ms)     kez  ort(ms)     kez  ort(ms)      (ms)     (ms)      %
+P1            98.5     207     0.02       0     0.00       0     0.00       0.3        5    0.0
+P2            98.5     221     0.02       0     0.00       0     0.00       0.3        5    0.0
+C1            98.4     232     0.02       0     0.00     138     0.15      10.0       26    0.0
+C2            98.5     160     0.03       0     0.00      63     0.22      10.0       18    0.0
+Ortalama
+  Üretici     98.5     214     0.02       0     0.00       0     0.00       0.3        5    0.0
+  Tüketici    98.5     196     0.03       0     0.00     100     0.17      10.0       22    0.0
