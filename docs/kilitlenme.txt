@@ -1,0 +1,74 @@
+./pc_sim configs/kilitlenme.txt kilitlenme.log
+=== YAPILANDIRMA ===
+Süre     : 5 sn
+Tamponlar: A[5] B[5]
+Tut-bekle: açık (kilitlenme oluşabilir)
+
+Kimlik  Girdi  Çıktı  Süre
+P1      -      A      10 ms
+P2      -      A      10 ms
+P3      -      B      10 ms
+P4      -      B      10 ms
+C1      A      B      10 ms
+C2      A      B      10 ms
+C3      B      A      10 ms
+C4      B      A      10 ms
+C5      A      -      10 ms
+
+5 saniye çalışıyor...
+
+*** KİLİTLENME 1 (101 ms) ***
+  Döngüsel bekleme: C2 -> C3 -> C2
+    C2: A kilidini tutuyor, B kilidini bekliyor (81 ms)
+    C3: B kilidini tutuyor, A kilidini bekliyor (80 ms)
+  Bloke olan diğer iş parçacıkları: P1 P2 P3 P4 C1 C4 C5
+  Kaynak çekişmesi:
+    A [1/5] kilidi tutan: C2, bekleyenler: P1 P2 C1 C3 C5
+    B [0/5] kilidi tutan: C3, bekleyenler: P3 P4 C2 C4
+  Kurtarma: C2 elindeki öğeden vazgeçecek
+
+*** KİLİTLENME 2 (202 ms) ***
+  Döngüsel bekleme: C1 -> C3 -> C1
+    C1: A kilidini tutuyor, B kilidini bekliyor (71 ms)
+    C3: B kilidini tutuyor, A kilidini bekliyor (181 ms)
+  Bloke olan diğer iş parçacıkları: P1 P2 P3 P4 C2 C4 C5
+  Kaynak çekişmesi:
+    A [0/5] kilidi tutan: C1, bekleyenler: P1 P2 C2 C3 C5
+    B [0/5] kilidi tutan: C3, bekleyenler: P3 P4 C1 C4
+  Kurtarma: C1 elindeki öğeden vazgeçecek
+
+*** KİLİTLENME 3 (302 ms) ***
+  Döngüsel bekleme: C2 -> C3 -> C2
+    C2: A kilidini tutuyor, B kilidini bekliyor (81 ms)
+    C3: B kilidini tutuyor, A kilidini bekliyor (81 ms)
+  Bloke olan diğer iş parçacıkları: P1 P2 P3 P4 C1 C4 C5
+  Kaynak çekişmesi:
+    A [0/5] kilidi tutan: C2, bekleyenler: P1 P2 C1 C3 C5
+    B [0/5] kilidi tutan: C3, bekleyenler: P3 P4 C2 C4
+  Kurtarma: C3 elindeki öğeden vazgeçecek
+(Sonraki kilitlenmeler yalnızca loga yazılacak)
+
+=== SONUÇ ===
+Tampon A: giren 51, çıkan 50, kalan 1 -> DOĞRU
+Tampon B: giren 41, çıkan 40, kalan 1 -> DOĞRU
+Senkronizasyon: DOĞRU
+Kilit A: 102 kez alındı, 85 kez beklendi (%83.3 çekişme)
+Kilit B: 82 kez alındı, 63 kez beklendi (%76.8 çekişme)
+Kilitlenme: 49 kez (dakikada 588), feda edilen öğe: 49
+
+=== PERFORMANS (5.0 sn) ===
+Verim: üretim 13.1 öğe/sn, tüketim 17.9 öğe/sn, sistemden çıkan 2.6 öğe/sn
+CPU kullanımı: %0.9
+
+Kimlik  Bekleme  Kilit(ms)  Tampon(ms)  Ort.(ms)  Bloke(%)
+P1           18     4824.5         0.0    268.03      95.9
+P2           18     4824.4         0.0    268.02      95.9
+P3           16     3968.2       887.1    303.46      96.5
+P4           18     4733.1       112.6    269.20      96.3
+C1           30     4336.4       427.9    158.81      94.7
+C2           54     4312.5       328.1     85.94      92.3
+C3           42     4599.8         9.9    109.75      91.6
+C4           25     4452.5       321.1    190.94      94.9
+C5           21     3461.1      1424.8    232.66      97.1
+Ortalama bekleme süresi: 177.78 ms (242 bekleme)
+İş parçacığı başına ortalama bloke olma süresi: 4780.4 ms (%95.0)

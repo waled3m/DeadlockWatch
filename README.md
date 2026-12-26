@@ -86,3 +86,5 @@ Beşinci deneyde iki tüketici A'dan B'ye, altı tüketici B'den A'ya aktarım y
 | `src/stats.c`, `src/common/utils.c` | Performans ölçümleri, zamanlama ve günlük kaydı |
 
 `make clean` derleme çıktılarını siler. Deney günlükleri korunur.
+
+[Deney sonuçları ve terminal çıktıları](docs/sonuclar.md)

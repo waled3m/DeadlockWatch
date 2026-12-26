@@ -1,0 +1,272 @@
+##### DENEY 1 #####
+=== YAPILANDIRMA ===
+Süre     : 60 sn
+Tamponlar: A[6]
+Tut-bekle: kapalı
+
+Kimlik  Girdi  Çıktı  Süre
+P1      -      A      10 ms
+P2      -      A      10 ms
+C1      A      -      10 ms
+C2      A      -      10 ms
+
+60 saniye çalışıyor...
+
+=== SONUÇ ===
+Tampon A: giren 11857, çıkan 11854, kalan 3 -> DOĞRU
+Senkronizasyon: DOĞRU
+Kilit A: 23715 kez alındı, 394 kez beklendi (%1.7 çekişme)
+Kilitlenme: tespit edilmedi
+
+=== PERFORMANS (60.0 sn) ===
+Verim: üretim 197.6 öğe/sn, tüketim 197.6 öğe/sn, sistemden çıkan 197.6 öğe/sn
+CPU kullanımı: %0.8
+
+Kimlik  Bekleme  Kilit(ms)  Tampon(ms)  Ort.(ms)  Bloke(%)
+P1           58        1.2         0.0      0.02       0.0
+P2          115        2.5         0.0      0.02       0.0
+C1          235        2.2        18.8      0.09       0.0
+C2          140        1.8        13.2      0.11       0.0
+Ortalama bekleme süresi: 0.07 ms (548 bekleme)
+İş parçacığı başına ortalama bloke olma süresi: 9.9 ms (%0.0)
+
+##### DENEY 2 #####
+=== YAPILANDIRMA ===
+Süre     : 60 sn
+Tamponlar: A[20]
+Tut-bekle: kapalı
+
+Kimlik  Girdi  Çıktı  Süre
+P1      -      A      10 ms
+P2      -      A      10 ms
+P3      -      A      10 ms
+P4      -      A      10 ms
+P5      -      A      10 ms
+P6      -      A      10 ms
+P7      -      A      10 ms
+P8      -      A      10 ms
+P9      -      A      10 ms
+P10     -      A      10 ms
+C1      A      -      10 ms
+C2      A      -      10 ms
+C3      A      -      10 ms
+C4      A      -      10 ms
+C5      A      -      10 ms
+C6      A      -      10 ms
+C7      A      -      10 ms
+C8      A      -      10 ms
+C9      A      -      10 ms
+C10     A      -      10 ms
+
+60 saniye çalışıyor...
+
+=== SONUÇ ===
+Tampon A: giren 59271, çıkan 59255, kalan 16 -> DOĞRU
+Senkronizasyon: DOĞRU
+Kilit A: 118546 kez alındı, 7268 kez beklendi (%6.1 çekişme)
+Kilitlenme: tespit edilmedi
+
+=== PERFORMANS (60.0 sn) ===
+Verim: üretim 987.7 öğe/sn, tüketim 987.4 öğe/sn, sistemden çıkan 987.4 öğe/sn
+CPU kullanımı: %3.8
+
+Kimlik  Bekleme  Kilit(ms)  Tampon(ms)  Ort.(ms)  Bloke(%)
+P1          356       17.6         0.0      0.05       0.0
+P2          307       16.2         0.0      0.05       0.0
+P3          324       14.9         0.0      0.05       0.0
+P4          380       25.5         0.0      0.07       0.0
+P5          451       24.8         0.0      0.06       0.0
+P6          360       18.0         0.0      0.05       0.0
+P7          381       23.7         0.0      0.06       0.0
+P8          318       16.3         0.0      0.05       0.0
+P9          400       25.6         0.0      0.06       0.0
+P10         371       22.9         0.0      0.06       0.0
+C1          504       23.1        27.3      0.10       0.1
+C2          449       19.1        20.1      0.09       0.1
+C3          381       13.7        20.7      0.09       0.1
+C4          494       22.8        23.4      0.09       0.1
+C5          335       16.0        14.5      0.09       0.1
+C6          425       19.4        23.7      0.10       0.1
+C7          492       19.6        29.5      0.10       0.1
+C8          610       19.0        30.8      0.08       0.1
+C9          489       23.3        20.1      0.09       0.1
+C10         537       25.7        24.0      0.09       0.1
+Ortalama bekleme süresi: 0.08 ms (8364 bekleme)
+İş parçacığı başına ortalama bloke olma süresi: 32.1 ms (%0.1)
+
+##### DENEY 3 #####
+=== YAPILANDIRMA ===
+Süre     : 60 sn
+Tamponlar: A[5] B[5]
+Tut-bekle: açık (kilitlenme oluşabilir)
+
+Kimlik  Girdi  Çıktı  Süre
+P1      -      A      10 ms
+P2      -      A      10 ms
+P3      -      B      10 ms
+P4      -      B      10 ms
+C1      A      B      10 ms
+C2      A      B      10 ms
+C3      B      A      10 ms
+C4      B      A      10 ms
+C5      A      -      10 ms
+
+60 saniye çalışıyor...
+
+*** KİLİTLENME 1 (101 ms) ***
+  Döngüsel bekleme: C1 -> C3 -> C1
+    C1: A kilidini tutuyor, B kilidini bekliyor (81 ms)
+    C3: B kilidini tutuyor, A kilidini bekliyor (80 ms)
+  Bloke olan diğer iş parçacıkları: P1 P2 P3 P4 C2 C4 C5
+  Kaynak çekişmesi:
+    A [0/5] kilidi tutan: C1, bekleyenler: P1 P2 C2 C3 C5
+    B [0/5] kilidi tutan: C3, bekleyenler: P3 P4 C1 C4
+  Kurtarma: C1 elindeki öğeden vazgeçecek
+
+*** KİLİTLENME 2 (201 ms) ***
+  Döngüsel bekleme: C2 -> C3 -> C2
+    C2: A kilidini tutuyor, B kilidini bekliyor (70 ms)
+    C3: B kilidini tutuyor, A kilidini bekliyor (70 ms)
+  Bloke olan diğer iş parçacıkları: P1 P2 P3 P4 C1 C4 C5
+  Kaynak çekişmesi:
+    A [0/5] kilidi tutan: C2, bekleyenler: P1 P2 C1 C3 C5
+    B [0/5] kilidi tutan: C3, bekleyenler: P3 P4 C2 C4
+  Kurtarma: C2 elindeki öğeden vazgeçecek
+
+*** KİLİTLENME 3 (302 ms) ***
+  Döngüsel bekleme: C1 -> C3 -> C1
+    C1: A kilidini tutuyor, B kilidini bekliyor (80 ms)
+    C3: B kilidini tutuyor, A kilidini bekliyor (81 ms)
+  Bloke olan diğer iş parçacıkları: P1 P2 P3 P4 C2 C4 C5
+  Kaynak çekişmesi:
+    A [1/5] kilidi tutan: C1, bekleyenler: P1 P2 C2 C3 C5
+    B [0/5] kilidi tutan: C3, bekleyenler: P3 P4 C1 C4
+  Kurtarma: C3 elindeki öğeden vazgeçecek
+(Sonraki kilitlenmeler yalnızca loga yazılacak)
+
+=== SONUÇ ===
+Tampon A: giren 576, çıkan 576, kalan 0 -> DOĞRU
+Tampon B: giren 470, çıkan 468, kalan 2 -> DOĞRU
+Senkronizasyon: DOĞRU
+Kilit A: 1157 kez alındı, 1009 kez beklendi (%87.2 çekişme)
+Kilit B: 940 kez alındı, 768 kez beklendi (%81.7 çekişme)
+Kilitlenme: 599 kez (dakikada 599), feda edilen öğe: 599
+
+=== PERFORMANS (60.0 sn) ===
+Verim: üretim 12.3 öğe/sn, tüketim 17.4 öğe/sn, sistemden çıkan 2.2 öğe/sn
+CPU kullanımı: %0.9
+
+Kimlik  Bekleme  Kilit(ms)  Tampon(ms)  Ort.(ms)  Bloke(%)
+P1          208    57894.9         0.1    278.34      96.5
+P2          204    57860.8        91.6    284.08      96.6
+P3          185    56125.6      2109.9    314.79      97.0
+P4          165    55292.6      3129.1    354.07      97.3
+C1          449    54437.1      1818.2    125.29      93.7
+C2          452    52902.1      3331.9    124.41      93.7
+C3          436    54670.7      1428.0    128.67      93.5
+C4          445    54897.6      1234.4    126.14      93.5
+C5          186    53711.6      4951.5    315.39      97.7
+Ortalama bekleme süresi: 188.97 ms (2730 bekleme)
+İş parçacığı başına ortalama bloke olma süresi: 57320.8 ms (%95.5)
+
+##### DENEY 4 #####
+=== YAPILANDIRMA ===
+Süre     : 60 sn
+Tamponlar: A[5]
+Tut-bekle: kapalı
+
+Kimlik  Girdi  Çıktı  Süre
+P1      -      A      50 ms
+P2      -      A      50 ms
+P3      -      A      50 ms
+P4      -      A      50 ms
+C1      A      -      10 ms
+C2      A      -      10 ms
+C3      A      -      10 ms
+C4      A      -      10 ms
+C5      A      -      10 ms
+C6      A      -      10 ms
+C7      A      -      10 ms
+C8      A      -      10 ms
+C9      A      -      10 ms
+C10     A      -      10 ms
+
+60 saniye çalışıyor...
+
+=== SONUÇ ===
+Tampon A: giren 4784, çıkan 4784, kalan 0 -> DOĞRU
+Senkronizasyon: DOĞRU
+Kilit A: 9582 kez alındı, 75 kez beklendi (%0.8 çekişme)
+Kilitlenme: tespit edilmedi
+
+=== PERFORMANS (60.0 sn) ===
+Verim: üretim 79.7 öğe/sn, tüketim 79.7 öğe/sn, sistemden çıkan 79.7 öğe/sn
+CPU kullanımı: %1.2
+
+Kimlik  Bekleme  Kilit(ms)  Tampon(ms)  Ort.(ms)  Bloke(%)
+P1           14        0.6         0.0      0.04       0.0
+P2           14        0.7         0.0      0.05       0.0
+P3           12        0.4         0.0      0.03       0.0
+P4           17        1.0         0.0      0.06       0.0
+C1          402        0.0     55946.5    139.17      93.2
+C2          495        0.1     55054.3    111.22      91.7
+C3          626        0.1     53724.1     85.82      89.5
+C4          569        0.1     54300.8     95.43      90.4
+C5          459        0.0     55381.7    120.66      92.2
+C6          342        0.0     56571.3    165.41      94.2
+C7          496        0.0     55003.0    110.89      91.6
+C8          487        0.1     55101.1    113.14      91.8
+C9          349        0.1     56503.1    161.90      94.1
+C10         583        0.0     54129.2     92.85      90.1
+Ortalama bekleme süresi: 113.41 ms (4865 bekleme)
+İş parçacığı başına ortalama bloke olma süresi: 39408.4 ms (%65.6)
+
+##### DENEY 5 #####
+=== YAPILANDIRMA ===
+Süre     : 60 sn
+Tamponlar: A[5] B[5]
+Tut-bekle: kapalı
+
+Kimlik  Girdi  Çıktı  Süre
+P1      -      A      100 ms
+P2      -      A      100 ms
+C1      A      B      10 ms
+C2      A      B      10 ms
+C3      B      A      10 ms
+C4      B      A      10 ms
+C5      B      A      10 ms
+C6      B      A      10 ms
+C7      B      A      10 ms
+C8      B      A      10 ms
+C9      A      -      10 ms
+C10     A      -      10 ms
+
+60 saniye çalışıyor...
+
+=== SONUÇ ===
+Tampon A: giren 4939, çıkan 4939, kalan 0 -> DOĞRU
+Tampon B: giren 3741, çıkan 3741, kalan 0 -> DOĞRU
+Senkronizasyon: DOĞRU
+Kilit A: 9884 kez alındı, 54 kez beklendi (%0.5 çekişme)
+Kilit B: 7490 kez alındı, 9 kez beklendi (%0.1 çekişme)
+Kilitlenme: tespit edilmedi
+
+=== PERFORMANS (60.1 sn) ===
+Verim: üretim 19.9 öğe/sn, tüketim 144.5 öğe/sn, sistemden çıkan 19.9 öğe/sn
+CPU kullanımı: %1.4
+
+Kimlik  Bekleme  Kilit(ms)  Tampon(ms)  Ort.(ms)  Bloke(%)
+P1           10        0.4         0.0      0.04       0.0
+P2           15        0.8         0.0      0.05       0.0
+C1         1598        0.3     43869.0     27.45      73.0
+C2         2162        0.2     38212.7     17.67      63.6
+C3          774        0.2     52207.4     67.45      86.9
+C4          602        0.1     53963.4     89.64      89.8
+C5          478        0.0     55199.7    115.48      91.9
+C6          433        0.0     55636.2    128.49      92.6
+C7          601        0.0     53946.3     89.76      89.8
+C8          879        0.2     51198.9     58.25      85.2
+C9          828        0.0     51670.8     62.40      86.0
+C10         373        0.0     56275.2    150.87      93.7
+Ortalama bekleme süresi: 58.52 ms (8753 bekleme)
+İş parçacığı başına ortalama bloke olma süresi: 42681.8 ms (%71.0)
