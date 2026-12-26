@@ -198,21 +198,38 @@ static bool parse_link(Parser *ps, Config *cfg, const char *first)
     return true;
 }
 
-/* t:20 (çalışma süresi, sn), P1:2 (iş parçacığının süresi, ms), tutbekle:1 */
+/* name bir ayarsa değerinin yerini ve sınırlarını verir, değilse NULL döner. */
+static long *find_setting(Config *cfg, const char *name, long *min, long *max)
+{
+    *min = 1;
+    if (strcmp(name, "t") == 0) {
+        *max = MAX_DURATION_S;
+        return &cfg->duration_s;
+    }
+    if (strcmp(name, "tespit") == 0) {
+        *max = MAX_INTERVAL_MS;
+        return &cfg->check_ms;
+    }
+
+    /* Açık (1) ya da kapalı (0) olan ayarlar */
+    *min = 0;
+    *max = 1;
+    if (strcmp(name, "tutbekle") == 0)
+        return &cfg->hold_and_wait;
+    if (strcmp(name, "sirali") == 0)
+        return &cfg->lock_order;
+    if (strcmp(name, "kurtarma") == 0)
+        return &cfg->recovery;
+    return NULL;
+}
+
+/* P1:2 (iş parçacığının süresi, ms) ya da bir ayar: t:20, tutbekle:1 ... */
 static bool parse_value(Parser *ps, Config *cfg, const char *name)
 {
-    long *target;
     long min, max;
+    long *target = find_setting(cfg, name, &min, &max);
 
-    if (strcmp(name, "t") == 0) {
-        target = &cfg->duration_s;
-        min = 1;
-        max = MAX_DURATION_S;
-    } else if (strcmp(name, "tutbekle") == 0) {
-        target = &cfg->hold_and_wait;
-        min = 0;
-        max = 1;
-    } else {
+    if (target == NULL) {
         int i = find_worker(cfg, name);
         if (i == NONE)
             return fail(ps, "%s iş parçacığı tanımlı değil", name);
@@ -301,10 +318,41 @@ static bool check_complete(Parser *ps, const Config *cfg)
     return true;
 }
 
+/* Yazılmamış isteğe bağlı ayara varsayılan değerini verir. */
+static void set_default(long *setting, long value)
+{
+    if (*setting == NONE)
+        *setting = value;
+}
+
+/* Yazanı ya da okuyanı olmayan tamponları bildirir. Bu bir hata değildir:
+ * program çalışır, ama karşı taraftaki iş parçacıkları sonunda hep bekler. */
+static void warn_one_sided(const Config *cfg)
+{
+    for (int b = 0; b < cfg->buffer_count; b++) {
+        const char *name = cfg->buffers[b].name;
+        bool written = false, read = false;
+
+        for (int i = 0; i < cfg->worker_count; i++) {
+            written = written || cfg->workers[i].output == b;
+            read = read || cfg->workers[i].input == b;
+        }
+        if (!written && !read)
+            fprintf(stderr, "UYARI: %s tamponu kullanılmıyor\n", name);
+        else if (!written)
+            fprintf(stderr, "UYARI: %s tamponuna yazan yok; ondan okuyanlar "
+                            "hep bekleyecek\n", name);
+        else if (!read)
+            fprintf(stderr, "UYARI: %s tamponundan okuyan yok; dolunca ona "
+                            "yazanlar hep bekleyecek\n", name);
+    }
+}
+
 bool config_load(const char *path, Config *cfg)
 {
     Parser ps = { .path = path };
-    *cfg = (Config){ .duration_s = NONE, .hold_and_wait = NONE };
+    *cfg = (Config){ .duration_s = NONE, .hold_and_wait = NONE,
+                     .lock_order = NONE, .recovery = NONE, .check_ms = NONE };
 
     FILE *file = fopen(path, "r");
     if (file == NULL)
@@ -314,9 +362,18 @@ bool config_load(const char *path, Config *cfg)
               scan_file(file, &ps, cfg, '>') &&
               scan_file(file, &ps, cfg, ':') && check_complete(&ps, cfg);
     fclose(file);
-    if (cfg->hold_and_wait == NONE)
-        cfg->hold_and_wait = 0; /* Yazılmadıysa kapalıdır */
-    return ok;
+    if (!ok)
+        return false;
+
+    set_default(&cfg->hold_and_wait, 0);
+    set_default(&cfg->lock_order, 0);
+    set_default(&cfg->recovery, 1);
+    set_default(&cfg->check_ms, DEFAULT_CHECK_MS);
+
+    warn_one_sided(cfg);
+    if (cfg->lock_order && !cfg->hold_and_wait)
+        fprintf(stderr, "UYARI: sirali:1 yalnızca tutbekle:1 ile etkilidir\n");
+    return true;
 }
 
 /* ---- Ekrana yazma ------------------------------------------------------- */
@@ -334,9 +391,13 @@ void config_print(const Config *cfg)
     for (int i = 0; i < cfg->buffer_count; i++)
         printf(" %s[%d]", cfg->buffers[i].name, cfg->buffers[i].capacity);
 
-    printf("\nTut-bekle: %s\n", cfg->hold_and_wait
-                                      ? "açık (kilitlenme oluşabilir)"
-                                      : "kapalı");
+    const char *hold = "kapalı";
+    if (cfg->hold_and_wait)
+        hold = cfg->lock_order ? "açık, kilitler hep aynı sırada"
+                               : "açık (kilitlenme oluşabilir)";
+    printf("\nTut-bekle: %s\n", hold);
+    printf("Tespit   : %ld ms'de bir%s\n", cfg->check_ms,
+           cfg->recovery ? "" : ", kurtarma kapalı");
 
     printf("\nKimlik  Girdi  Çıktı  Süre\n");
     for (int i = 0; i < cfg->worker_count; i++) {

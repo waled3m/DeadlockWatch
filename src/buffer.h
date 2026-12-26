@@ -20,6 +20,8 @@ typedef struct {
     int head;                  /* Sıradaki çıkarılacak öğenin konumu */
     int tail;                  /* Sıradaki eklenecek öğenin konumu */
 
+    double level_since;        /* count'un son değiştiği an (ms) */
+    double level_sum;          /* Öğe sayısı x süre toplamı: ortalama doluluk */
     long lock_count;           /* Kilit kaç kez alındı */
     long contended_count;      /* Bunların kaçında kilit doluydu (çekişme) */
 
@@ -44,10 +46,24 @@ bool buffer_put(Buffer *b, int item, Worker *self);
 /* Öğe çıkarır; tampon boşsa bekler. Süre dolduysa çıkarmadan false döner. */
 bool buffer_get(Buffer *b, int *item, Worker *self);
 
+/* ---- Kilidi elde tutan işlemler: kilitlenme deneylerinde kullanılır ---- */
+
 /* buffer_get() gibidir ama kilidi BIRAKMADAN döner; çağıran, işi bitince
- * buffer_unlock() çağırmalıdır. "Tut ve bekle" deneyinde kullanılır. */
+ * buffer_unlock() çağırmalıdır. */
 bool buffer_get_and_hold(Buffer *b, int *item, Worker *self);
 void buffer_unlock(Buffer *b, Worker *self);
+
+/* from'dan öğe çıkarır ve İKİ tamponun da kilidini tutarak döner. Kilitler
+ * herkes için aynı sırada alınır; bu yüzden döngüsel bekleme oluşamaz. */
+bool buffer_get_in_order(Buffer *from, Buffer *to, int *item, Worker *self);
+
+/* buffer_put() gibidir ama b'nin kilidi zaten eldedir. Kilit her durumda
+ * bırakılmış olarak döner. */
+bool buffer_put_held(Buffer *b, int item, Worker *self);
+
+/* Tamponda yer ya da öğe bekleyen herkesi uyandırır; her biri beklemeyi
+ * bırakması gerekip gerekmediğine yeniden bakar. */
+void buffer_wake_all(Buffer *b);
 
 /* Dolu/boş denetimi. Çağıran, lock ya da state_lock kilidini tutmalıdır. */
 bool buffer_is_full(const Buffer *b);

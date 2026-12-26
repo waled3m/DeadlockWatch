@@ -8,8 +8,12 @@
  *   A>C1      C1 tüketicisi A tamponundan okur
  *   B>C3>A    C3 tüketicisi B'den okur, işlediği öğeyi A'ya yazar
  *   P1:2      P1'in süresi 2 milisaniyedir
- *   tutbekle:1  (isteğe bağlı, kilitlenme deneyi) C3 gibi tüketip üretenler
- *             girdi kilidini bırakmadan çıktı kilidini ister
+ * İsteğe bağlı ayarlar (parantezdeki, yazılmazsa kullanılan değerdir):
+ *   tutbekle:1  C3 gibi tüketip üretenler girdi kilidini bırakmadan çıktı
+ *               kilidini ister; kilitlenme deneyi (0)
+ *   sirali:1    tutbekle:1 iken herkes iki kilidi aynı sırada alır (0)
+ *   kurtarma:0  kilitlenme yalnızca bildirilir, çözülmez (1)
+ *   tespit:50   kilitlenme denetimi 50 ms'de bir yapılır (100)
  */
 #ifndef CONFIG_H
 #define CONFIG_H
@@ -21,6 +25,7 @@
 #define MAX_WORKERS 100
 #define MIN_WORKERS 3    /* Ödev koşulu: en az 3 iş parçacığı */
 #define NONE        (-1) /* "Yok" ya da "henüz verilmedi" */
+#define DEFAULT_CHECK_MS 100
 
 typedef struct {
     char name[NAME_SIZE];
@@ -36,7 +41,10 @@ typedef struct {
 
 typedef struct {
     long duration_s;
-    long hold_and_wait;   /* 1: "tut ve bekle" açık (tutbekle:1), 0: kapalı */
+    long hold_and_wait;   /* tutbekle: 1 ise iki kilit birden tutulabilir */
+    long lock_order;      /* sirali: 1 ise iki kilit hep aynı sırada alınır */
+    long recovery;        /* kurtarma: 0 ise kilitlenme çözülmez */
+    long check_ms;        /* tespit: kilitlenme denetimleri arasındaki süre */
     BufferConfig buffers[MAX_BUFFERS];
     int buffer_count;
     WorkerConfig workers[MAX_WORKERS];

@@ -2,7 +2,8 @@
  * main.c - Programın giriş noktası.
  *
  * Yapılandırma dosyasını okur, tamponları ve iş parçacıklarını kurar, süre
- * dolunca sistemi durdurur ve sonuçların tutarlı olduğunu denetler.
+ * dolunca sistemi durdurur, sonuçların tutarlı olduğunu denetler ve
+ * performans ölçümlerini yazdırır.
  *
  * Kullanım: ./pc_sim <yapılandırma dosyası> [log dosyası]
  */
@@ -18,6 +19,17 @@
 #include "stats.h"
 #include "worker.h"
 
+/* Öğe aktaran tüketicinin iki kilidi nasıl kullanacağını ayarlar belirler. */
+static LockPlan choose_plan(const Config *cfg, const WorkerConfig *wc)
+{
+    if (!cfg->hold_and_wait || wc->input == NONE || wc->output == NONE)
+        return ONE_LOCK;
+    if (!cfg->lock_order)
+        return HOLD_INPUT;
+    /* Öğeyi aldığı tampona geri koyanın sıralayacağı iki kilit yoktur. */
+    return wc->input != wc->output ? FIXED_ORDER : ONE_LOCK;
+}
+
 /* Yapılandırmadaki her iş parçacığını tamponlarına bağlayıp başlatır. */
 static void start_workers(const Config *cfg, Buffer *buffers, Worker *workers)
 {
@@ -29,8 +41,7 @@ static void start_workers(const Config *cfg, Buffer *buffers, Worker *workers)
         void *(*run)(void *) = consumer_run;
 
         *w = (Worker){ .id = wc->id, .interval_ms = wc->interval_ms };
-        w->hold_input = cfg->hold_and_wait && wc->input != NONE &&
-                        wc->output != NONE;
+        w->plan = choose_plan(cfg, wc);
         if (wc->output != NONE)
             w->output = &buffers[wc->output];
         if (wc->input != NONE) {
@@ -72,31 +83,6 @@ static bool check_buffer(const Buffer *b, const Worker *workers, int count)
     return correct;
 }
 
-/* Kilitlerde ne kadar çekişme yaşandığını ve bulunan kilitlenmeleri yazar. */
-static void print_locking(const Config *cfg, const Buffer *buffers,
-                          const Worker *workers)
-{
-    for (int i = 0; i < cfg->buffer_count; i++) {
-        const Buffer *b = &buffers[i];
-        double percent = 0.0;
-        if (b->lock_count > 0)
-            percent = 100.0 * (double)b->contended_count / (double)b->lock_count;
-        printf("Kilit %s: %ld kez alındı, %ld kez beklendi (%%%.1f çekişme)\n",
-               b->name, b->lock_count, b->contended_count, percent);
-    }
-
-    int found = detector_count();
-    int sacrificed = 0;
-    for (int i = 0; i < cfg->worker_count; i++)
-        sacrificed += workers[i].sacrificed;
-
-    if (found == 0)
-        printf("Kilitlenme: tespit edilmedi\n");
-    else
-        printf("Kilitlenme: %d kez (dakikada %.0f), feda edilen öğe: %d\n",
-               found, found * 60.0 / (double)cfg->duration_s, sacrificed);
-}
-
 int main(int argc, char **argv)
 {
     Config cfg;
@@ -127,19 +113,20 @@ int main(int argc, char **argv)
     fflush(stdout); /* Bekleme başlamadan önce ekranda görünsün */
 
     clock_start();
-    double cpu_start = cpu_time_ms();
+    interrupt_init();
     start_workers(&cfg, buffers, workers);
-    detector_start(buffers, cfg.buffer_count, workers, cfg.worker_count);
+    detector_start(buffers, cfg.buffer_count, workers, cfg.worker_count,
+                   cfg.check_ms, cfg.recovery);
 
-    /* Süre dolunca herkes durdurulur. Bekleyen iş parçacıkları birkaç ms
-     * içinde, uyuyanlar ise uykuları bitince sonlanır. */
-    sleep_ms(cfg.duration_s * 1000);
+    /* Süre dolunca (ya da Ctrl+C'ye basılınca) herkes durdurulur. Bekleyenler
+     * birkaç ms, uyuyanlar en fazla 100 ms içinde sonlanır. */
+    if (wait_or_interrupt(cfg.duration_s * 1000))
+        printf("\nDurdurma isteği geldi (Ctrl+C); süre dolmadan bitiriliyor\n");
+    double run_ms = elapsed_ms();
     detector_stop();
     for (int i = 0; i < cfg.worker_count; i++)
         check_rc(pthread_join(workers[i].thread, NULL),
                  "iş parçacığı bekleme");
-    double run_ms = elapsed_ms();
-    double cpu_ms = cpu_time_ms() - cpu_start;
 
     bool correct = true;
     printf("\n=== SONUÇ ===\n");
@@ -147,8 +134,7 @@ int main(int argc, char **argv)
         if (!check_buffer(&buffers[i], workers, cfg.worker_count))
             correct = false;
     printf("Senkronizasyon: %s\n", correct ? "DOĞRU" : "HATALI");
-    print_locking(&cfg, buffers, workers);
-    stats_print(&cfg, workers, run_ms, cpu_ms);
+    stats_print(&cfg, buffers, workers, run_ms);
 
     for (int i = 0; i < cfg.buffer_count; i++)
         buffer_destroy(&buffers[i]);

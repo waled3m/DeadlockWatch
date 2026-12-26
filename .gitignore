@@ -1,4 +1,6 @@
 build/
 pc_sim
 pc_sim_tsan
+pc_sim_kilitsiz
 *.log
+*.zip

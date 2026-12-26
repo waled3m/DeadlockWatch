@@ -1,7 +1,7 @@
 /*
  * deadlock.c - Kilitlenme tespit modülünün gerçekleştirimi.
  *
- * Tespit iş parçacığı her CHECK_INTERVAL_MS milisaniyede şunları yapar:
+ * Tespit iş parçacığı düzenli aralıklarla (varsayılan 100 ms) şunları yapar:
  *
  *   1. Eleme: Beklemeyen iş parçacıkları ilerleyebilir. Bekleyen biri,
  *      beklediği şeyi ilerleyebilen biri sağlayabiliyorsa o da ilerleyebilir.
@@ -9,8 +9,10 @@
  *      kilitlenmiştir.
  *   2. Döngü: Kilitlenen her iş parçacığı yine kilitlenmiş birini bekler
  *      (bekleme grafiği, wait-for graph). Oklar izlenince döngü bulunur.
- *   3. Kurtarma: Döngüden bir kurban seçilir. Kurban elindeki öğeden
- *      vazgeçip tuttuğu kilidi bırakır ve diğerleri ilerler.
+ *   3. Kurtarma: Döngüden bir kurban seçilir. Kurban kilit tutuyorsa onu
+ *      bırakır, öğesi elinde kalır (resource preemption). Döngüde kilit tutan
+ *      yoksa tamponların hepsi doludur; kurban yer açmak için öğesinden
+ *      vazgeçer.
  */
 #include "deadlock.h"
 
@@ -21,23 +23,25 @@
 #include "common/utils.h"
 #include "config.h"
 
-#define CHECK_INTERVAL_MS 100
-#define MAX_ON_SCREEN     3 /* Ekranda en çok bu kadar rapor; loga hepsi yazılır */
+#define MAX_ON_SCREEN 3 /* Ekranda en çok bu kadar rapor; loga hepsi yazılır */
 
 /* Tüm durum bilgisini korur. Tampon kilidi tutulurken alınabilir, ama bu kilit
  * tutulurken başka kilit ALINMAZ. Kilitler hep aynı sırada alındığı için
  * tespit modülünün kendisi kilitlenmeye yol açamaz. */
 static pthread_mutex_t state_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t stop_signal = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t stop_signal;
 
 static pthread_t detector;
-static const Buffer *buffers;
+static Buffer *buffers;
 static int buffer_count;
 static Worker *workers;
 static int worker_count;
+static long check_interval_ms;
+static bool recovery_on;
 
 static bool stopping = false;
 static int deadlock_count = 0;
+static double total_delay_ms = 0.0; /* Oluşmadan fark edilmeye geçen süreler */
 
 static void lock_state(void)
 {
@@ -51,6 +55,20 @@ static void unlock_state(void)
 
 /* ---- Durum bildirimleri ------------------------------------------------- */
 
+/* w'nin süren bir beklemesi varsa bitirir ve süresini toplamlara ekler. */
+static void end_wait(Worker *w)
+{
+    if (w->state == RUNNING)
+        return;
+
+    double ms = elapsed_ms() - w->wait_start;
+    w->waits[w->state].count++;
+    w->waits[w->state].total_ms += ms;
+    if (ms > w->longest_wait_ms)
+        w->longest_wait_ms = ms;
+    w->state = RUNNING;
+}
+
 void track_wait(Worker *w, WaitState reason, Buffer *b)
 {
     lock_state();
@@ -60,22 +78,6 @@ void track_wait(Worker *w, WaitState reason, Buffer *b)
     if (reason != WAIT_LOCK)
         b->holder = NULL; /* Koşul beklenirken kilit bırakılır */
     unlock_state();
-}
-
-/* Beklemeyi bitirir ve geçen süreyi türüne göre toplama ekler. w beklemiyorsa
- * bir şey yapmaz. state_lock tutulurken çağrılır. */
-static void end_wait(Worker *w)
-{
-    if (w->state == RUNNING)
-        return;
-
-    double waited = elapsed_ms() - w->wait_start;
-    if (w->state == WAIT_LOCK)
-        w->lock_wait_ms += waited;
-    else
-        w->buffer_wait_ms += waited;
-    w->wait_count++;
-    w->state = RUNNING;
 }
 
 void track_acquired(Worker *w, Buffer *b)
@@ -96,6 +98,9 @@ void track_released(Buffer *b)
 void track_count(Buffer *b, int change)
 {
     lock_state();
+    double now = elapsed_ms();
+    b->level_sum += b->count * (now - b->level_since);
+    b->level_since = now;
     b->count += change;
     unlock_state();
 }
@@ -190,17 +195,24 @@ static bool find_deadlocked(bool *can_run)
 
 /* ---- 2. Döngü ----------------------------------------------------------- */
 
-/* Kilitlenmiş i. iş parçacığının beklediği, yine kilitlenmiş iş parçacığı. */
+/* Kilitlenmiş i. iş parçacığı j'yi mi bekliyor? Engel bir kilitse yalnızca onu
+ * tutanı, değilse kendisine yardım edebilecek herkesi bekler. */
+static bool depends_on(int i, int j, const bool *can_run)
+{
+    int holder = stuck_holder(&workers[i], can_run);
+
+    if (holder != NONE)
+        return j == holder;
+    return can_help(&workers[j], &workers[i]);
+}
+
+/* Kilitlenmiş i. iş parçacığının beklediklerinden ilki. */
 static int waits_for(int i, const bool *can_run)
 {
-    const Worker *w = &workers[i];
-    int next = stuck_holder(w, can_run);
-
-    /* Kilit engel değilse yardım edebilecek herkes kilitlenmiştir; ilki alınır. */
-    for (int j = 0; next == NONE && j < worker_count; j++)
-        if (can_help(&workers[j], w))
-            next = j;
-    return next;
+    for (int j = 0; j < worker_count; j++)
+        if (depends_on(i, j, can_run))
+            return j;
+    return NONE; /* Buraya gelinmez: kilitlenmiş olan hep birini bekler */
 }
 
 /* start'tan başlayıp okları izler, bulduğu döngüyü cycle dizisine yazar ve
@@ -221,14 +233,66 @@ static int find_cycle(int start, const bool *can_run, int *cycle)
     return length;
 }
 
+static double later(double a, double b)
+{
+    return a > b ? a : b;
+}
+
+/* start'ı da içeren kilitlenme ne kadar süredir var? start'ın doğrudan ya da
+ * dolaylı beklediği herkes toplanır. Biri çalışıyor olsaydı kilitlenme olmazdı;
+ * yani kilitlenme, sonuncusu da beklemeye başlayınca (ya da beklenen son tampon
+ * dolunca/boşalınca) oluşmuştur. */
+static double deadlock_age_ms(int start, const bool *can_run)
+{
+    int involved[MAX_WORKERS] = { start };
+    bool added[MAX_WORKERS] = { false };
+    int count = 1;
+    double formed_at = 0.0;
+
+    added[start] = true;
+    for (int i = 0; i < count; i++) { /* count, döngü sürerken büyüyebilir */
+        const Worker *w = &workers[involved[i]];
+
+        formed_at = later(formed_at, w->wait_start);
+        formed_at = later(formed_at, w->waiting_on->level_since);
+        for (int j = 0; j < worker_count; j++) {
+            if (!added[j] && depends_on(involved[i], j, can_run)) {
+                added[j] = true;
+                involved[count++] = j;
+            }
+        }
+    }
+    return elapsed_ms() - formed_at;
+}
+
 /* ---- 3. Kurtarma -------------------------------------------------------- */
 
-/* Döngüdeki uygun adaylardan en az feda edilmiş olanı seçer; böylece hep aynı
- * iş parçacığı kurban olmaz (starvation). Uygun aday yoksa NULL döner. */
+static bool holds_lock(const Worker *w)
+{
+    for (int i = 0; i < buffer_count; i++)
+        if (buffers[i].holder == w)
+            return true;
+    return false;
+}
+
+/* a, kurban olmaya b'den daha mı uygun? Kilit tutan seçilirse öğe kaybolmaz.
+ * Eşitlikte daha az seçilmiş olan alınır; yoksa hep aynı iş parçacığı kurban
+ * olabilir ve hiç ilerleyemezdi (starvation). */
+static bool better_victim(const Worker *a, const Worker *b)
+{
+    if (holds_lock(a) != holds_lock(b))
+        return holds_lock(a);
+    return a->victim_count < b->victim_count;
+}
+
+/* Döngüdeki en uygun kurbanı seçer. Uygun aday yoksa ya da kurtarma
+ * kapalıysa NULL döner. */
 static Worker *choose_victim(const int *cycle, int length, const bool *can_run)
 {
     Worker *victim = NULL;
 
+    if (!recovery_on)
+        return NULL;
     for (int i = 0; i < length; i++) {
         Worker *w = &workers[cycle[i]];
 
@@ -236,7 +300,7 @@ static Worker *choose_victim(const int *cycle, int length, const bool *can_run)
             continue; /* Elinde öğe yok; vazgeçmesi kimseye yaramaz */
         if (w->state == WAIT_SPACE && stuck_holder(w, can_run) != NONE)
             continue; /* Kilidi geri almadan uyanamaz, yani vazgeçemez */
-        if (victim == NULL || w->sacrificed < victim->sacrificed)
+        if (victim == NULL || better_victim(w, victim))
             victim = w;
     }
     return victim;
@@ -285,7 +349,7 @@ static void write_report(FILE *out, const int *cycle, int length,
                          const bool *can_run, const Worker *victim)
 {
     bool in_cycle[MAX_WORKERS] = { false };
-    bool found = false;
+    const char *separator = "";
 
     fprintf(out, "\n*** KİLİTLENME %d (%.0f ms) ***\n", deadlock_count,
             elapsed_ms());
@@ -299,57 +363,86 @@ static void write_report(FILE *out, const int *cycle, int length,
     for (int i = 0; i < length; i++)
         write_wait(out, &workers[cycle[i]]);
 
-    fprintf(out, "  Bloke olan diğer iş parçacıkları:");
+    /* Döngü ile birlikte bu oklar bekleme grafiğinin tamamını oluşturur. */
+    fprintf(out, "  Bloke olan diğer iş parçacıkları ve bekledikleri:\n    ");
     for (int i = 0; i < worker_count; i++) {
         if (can_run[i] || in_cycle[i])
             continue;
-        fprintf(out, " %s", workers[i].id);
-        found = true;
+        fprintf(out, "%s%s -> %s", separator, workers[i].id,
+                workers[waits_for(i, can_run)].id);
+        separator = ", ";
     }
-    fprintf(out, "%s\n", found ? "" : " yok");
+    fprintf(out, "%s\n", *separator == '\0' ? "yok" : "");
 
     fprintf(out, "  Kaynak çekişmesi:\n");
     for (int i = 0; i < buffer_count; i++)
         write_contention(out, &buffers[i]);
 
     if (victim != NULL)
-        fprintf(out, "  Kurtarma: %s elindeki öğeden vazgeçecek\n",
-                victim->id);
-    else
+        fprintf(out, "  Kurtarma: %s %s\n", victim->id,
+                holds_lock(victim) ? "tuttuğu kilidi bırakacak"
+                                   : "elindeki öğeden vazgeçecek");
+    else if (recovery_on)
         fprintf(out, "  Kurtarma yok: bu döngüye öğe getiren üretici yok\n");
+    else
+        fprintf(out, "  Kurtarma kapalı: kilitlenme olduğu gibi kalacak\n");
     if (deadlock_count == MAX_ON_SCREEN)
         fprintf(out, "(Sonraki kilitlenmeler yalnızca loga yazılacak)\n");
 }
 
 /* ---- Tespit iş parçacığı ------------------------------------------------ */
 
-/* Kilitlenme varsa raporunu (free edilmelidir) döndürür ve kurbanı seçer;
- * yoksa NULL döner. */
-static char *check_deadlock(Worker **victim)
+/* Çözülemeyen bir döngü program sonuna kadar sürer ve her denetimde yeniden
+ * bulunur. Yalnızca ilkinde bildirilsin diye üyeleri burada işaretlenir. */
+static bool permanent[MAX_WORKERS];
+
+static bool is_permanent(const int *cycle, int length)
 {
-    static bool permanent_reported = false;
-    bool can_run[MAX_WORKERS];
-    int cycle[MAX_WORKERS];
-    int length = 0;
+    for (int i = 0; i < length; i++)
+        if (permanent[cycle[i]])
+            return true;
+    return false;
+}
 
-    *victim = NULL;
-    if (!find_deadlocked(can_run))
-        return NULL;
+/* Bildirilecek döngüyü seçip uzunluğunu döndürür; öyle bir döngü yoksa 0
+ * döner. Kurbanı olan önce gelir: o çözülünce diğerleri de açılabilir. */
+static int choose_cycle(const bool *can_run, int *cycle, Worker **victim)
+{
+    int unsolved = NONE; /* Çözülemeyen yeni bir döngüye götüren biri */
+    int length;
 
-    /* Kurbanı olan ilk döngüyü ara. */
-    for (int i = 0; i < worker_count && *victim == NULL; i++) {
+    for (int i = 0; i < worker_count; i++) {
         if (can_run[i])
             continue;
         length = find_cycle(i, can_run, cycle);
         *victim = choose_victim(cycle, length, can_run);
+        if (*victim != NULL)
+            return length;
+        if (unsolved == NONE && !is_permanent(cycle, length))
+            unsolved = i;
     }
+    if (unsolved == NONE)
+        return 0;
 
-    /* Çözülemeyen döngü program sonuna kadar sürer; bir kez bildirilir. */
-    if (*victim == NULL) {
-        if (permanent_reported)
-            return NULL;
-        permanent_reported = true;
-    }
+    length = find_cycle(unsolved, can_run, cycle);
+    for (int i = 0; i < length; i++)
+        permanent[cycle[i]] = true;
+    return length;
+}
+
+/* Kilitlenme varsa raporunu (free edilmelidir) döndürür ve kurbanı seçer;
+ * yoksa NULL döner. */
+static char *check_deadlock(Worker **victim)
+{
+    bool can_run[MAX_WORKERS];
+    int cycle[MAX_WORKERS];
+
+    *victim = NULL;
+    if (!find_deadlocked(can_run))
+        return NULL;
+    int length = choose_cycle(can_run, cycle, victim);
+    if (length == 0)
+        return NULL;
 
     char *text = NULL;
     size_t size = 0;
@@ -358,6 +451,7 @@ static char *check_deadlock(Worker **victim)
         check_rc(errno, "rapor oluşturma");
 
     deadlock_count++;
+    total_delay_ms += deadlock_age_ms(cycle[0], can_run);
     write_report(out, cycle, length, can_run, *victim);
     if (fclose(out) != 0)
         check_rc(errno, "rapor oluşturma");
@@ -380,9 +474,19 @@ static void resolve_deadlocks(void)
         free(report);
         lock_state();
 
-        if (victim != NULL) {
-            victim->must_give_up = true;
-            victim->sacrificed++;
+        if (victim == NULL)
+            continue;
+        victim->must_give_up = true;
+        victim->victim_count++;
+
+        /* Kilit bekleyen kurban uyarıyı kendisi görür, yer bekleyen ise uyur
+         * ve uyandırılmalıdır. Kilit sırası (önce tampon, sonra state_lock)
+         * bozulmasın diye state_lock bu sırada bırakılır. */
+        if (victim->state == WAIT_SPACE) {
+            Buffer *b = victim->waiting_on;
+            unlock_state();
+            buffer_wake_all(b);
+            lock_state();
         }
     }
 }
@@ -395,25 +499,27 @@ static void *detector_run(void *arg)
     while (!stopping) {
         /* state_lock'u bırakıp uyur. sleep() yerine koşul değişkeni
          * kullanılır, çünkü detector_stop() uykuyu yarıda kesebilmelidir. */
-        struct timespec limit = time_after_ms(CHECK_INTERVAL_MS);
-        int rc = pthread_cond_timedwait(&stop_signal, &state_lock, &limit);
-        if (rc != ETIMEDOUT)
-            check_rc(rc, "denetim beklemesi");
+        cond_wait_ms(&stop_signal, &state_lock, check_interval_ms);
         resolve_deadlocks();
     }
     unlock_state();
     return NULL;
 }
 
-void detector_start(const Buffer *all_buffers, int all_buffer_count,
-                    Worker *all_workers, int all_worker_count)
+void detector_start(Buffer *all_buffers, int all_buffer_count,
+                    Worker *all_workers, int all_worker_count,
+                    long interval_ms, bool recover)
 {
     lock_state();
     buffers = all_buffers;
     buffer_count = all_buffer_count;
     workers = all_workers;
     worker_count = all_worker_count;
+    check_interval_ms = interval_ms;
+    recovery_on = recover;
     unlock_state();
+
+    cond_init(&stop_signal);
     check_rc(pthread_create(&detector, NULL, detector_run, NULL),
              "tespit iş parçacığı oluşturma");
 }
@@ -425,9 +531,18 @@ void detector_stop(void)
     check_rc(pthread_cond_signal(&stop_signal), "tespiti durdurma");
     unlock_state();
     check_rc(pthread_join(detector, NULL), "tespit iş parçacığı bekleme");
+    check_rc(pthread_cond_destroy(&stop_signal), "koşul silme");
+
+    for (int i = 0; i < buffer_count; i++)
+        buffer_wake_all(&buffers[i]);
 }
 
 int detector_count(void)
 {
     return deadlock_count;
+}
+
+double detector_average_delay_ms(void)
+{
+    return deadlock_count > 0 ? total_delay_ms / deadlock_count : 0.0;
 }

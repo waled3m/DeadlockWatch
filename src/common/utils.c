@@ -1,17 +1,28 @@
 /*
  * utils.c - Yardımcı fonksiyonların gerçekleştirimi.
  */
+#define _GNU_SOURCE /* pthread_mutex_clocklock() için */
 #include "common/utils.h"
 
 #include <errno.h>
-#include <pthread.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
+/* Bir kilidi CLOCK_MONOTONIC saatine göre süreli bekleyebilen fonksiyon glibc
+ * 2.30 ile geldi. ThreadSanitizer (make tsan) onu tanımaz ve olmayan hatalar
+ * bildirir. Eski sistemlerde ve o derlemede eski fonksiyon kullanılır. */
+#if defined(__GLIBC__) && !defined(__SANITIZE_THREAD__)
+#if __GLIBC_PREREQ(2, 30)
+#define HAVE_CLOCKLOCK
+#endif
+#endif
+
 static struct timespec start_time;
+static sigset_t stop_signals;
 
 /* Log satırlarının birbirine karışmasını önleyen kilit. */
 static pthread_mutex_t log_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -37,8 +48,9 @@ double elapsed_ms(void)
            (double)(now.tv_nsec - start_time.tv_nsec) / 1e6;
 }
 
-double cpu_time_ms(void)
+double cpu_ms(void)
 {
+    /* Bu saat yalnızca program işlemcide çalışırken ilerler. */
     struct timespec used;
     clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &used);
     return (double)used.tv_sec * 1000.0 + (double)used.tv_nsec / 1e6;
@@ -54,12 +66,38 @@ void sleep_ms(long ms)
         ;
 }
 
-struct timespec time_after_ms(long ms)
+void interrupt_init(void)
+{
+    /* Engellenen sinyal kaybolmaz, sigtimedwait() onu alana kadar bekler.
+     * Engel, sonradan başlatılan iş parçacıklarına da geçer. */
+    sigemptyset(&stop_signals);
+    sigaddset(&stop_signals, SIGINT);  /* Ctrl+C */
+    sigaddset(&stop_signals, SIGTERM); /* kill, timeout */
+    check_rc(pthread_sigmask(SIG_BLOCK, &stop_signals, NULL),
+             "sinyal engelleme");
+}
+
+bool wait_or_interrupt(long ms)
+{
+    double end = elapsed_ms() + (double)ms;
+    bool interrupted = false;
+
+    while (!interrupted && elapsed_ms() < end) {
+        long left = (long)(end - elapsed_ms()) + 1;
+        struct timespec ts = { left / 1000, (left % 1000) * 1000000L };
+        interrupted = sigtimedwait(&stop_signals, NULL, &ts) > 0;
+    }
+    check_rc(pthread_sigmask(SIG_UNBLOCK, &stop_signals, NULL),
+             "sinyal engelini kaldırma");
+    return interrupted;
+}
+
+/* Verilen saate göre şu andan ms milisaniye sonrası. */
+static struct timespec time_after_ms(clockid_t clock, long ms)
 {
     struct timespec ts;
 
-    /* pthread'in süreli beklemeleri varsayılan olarak bu saati kullanır. */
-    clock_gettime(CLOCK_REALTIME, &ts);
+    clock_gettime(clock, &ts);
     ts.tv_sec += ms / 1000;
     ts.tv_nsec += (ms % 1000) * 1000000L;
     if (ts.tv_nsec >= 1000000000L) {
@@ -67,6 +105,39 @@ struct timespec time_after_ms(long ms)
         ts.tv_nsec -= 1000000000L;
     }
     return ts;
+}
+
+void cond_init(pthread_cond_t *cond)
+{
+    pthread_condattr_t attr;
+
+    check_rc(pthread_condattr_init(&attr), "koşul özelliği oluşturma");
+    check_rc(pthread_condattr_setclock(&attr, CLOCK_MONOTONIC), "saat seçme");
+    check_rc(pthread_cond_init(cond, &attr), "koşul oluşturma");
+    check_rc(pthread_condattr_destroy(&attr), "koşul özelliği silme");
+}
+
+void cond_wait_ms(pthread_cond_t *cond, pthread_mutex_t *mutex, long ms)
+{
+    struct timespec limit = time_after_ms(CLOCK_MONOTONIC, ms);
+    int rc = pthread_cond_timedwait(cond, mutex, &limit);
+    if (rc != ETIMEDOUT)
+        check_rc(rc, "koşul bekleme");
+}
+
+bool mutex_lock_ms(pthread_mutex_t *mutex, long ms)
+{
+#ifdef HAVE_CLOCKLOCK
+    struct timespec limit = time_after_ms(CLOCK_MONOTONIC, ms);
+    int rc = pthread_mutex_clocklock(mutex, CLOCK_MONOTONIC, &limit);
+#else
+    struct timespec limit = time_after_ms(CLOCK_REALTIME, ms);
+    int rc = pthread_mutex_timedlock(mutex, &limit);
+#endif
+    if (rc == ETIMEDOUT)
+        return false;
+    check_rc(rc, "süreli kilit alma");
+    return true;
 }
 
 void check_rc(int rc, const char *what)
